@@ -13,6 +13,7 @@
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%B4%3C/text%3E%3C/svg%3E">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
 :root {
   --bg:#f4f4f0;--surface:#fff;--surface2:#f8f8f5;--surface3:#eeeee8;
@@ -207,7 +208,7 @@ input[type=file]{display:none;}
 .btn-confirm-del{flex:2;background:#e03055;border:none;color:#fff;border-radius:var(--rsm,8px);padding:11px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;}
 .btn-confirm-cancel{flex:1;background:var(--surface2,#f8f8f5);border:1px solid var(--border2,#ccccc4);color:var(--text2,#52524a);border-radius:var(--rsm,8px);padding:11px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;}
 
-.toast{position:fixed;bottom:calc(var(--tabh,62px) + 12px);left:50%;transform:translateX(-50%) translateY(10px);background:var(--text,#1a1a16);color:#fff;padding:9px 18px;border-radius:20px;font-size:12px;font-weight:600;opacity:0;transition:all .25s;z-index:400;white-space:nowrap;}
+.toast{pointer-events:none;position:fixed;bottom:calc(var(--tabh,62px) + 12px);left:50%;transform:translateX(-50%) translateY(10px);background:var(--text,#1a1a16);color:#fff;padding:9px 18px;border-radius:20px;font-size:12px;font-weight:600;opacity:0;transition:all .25s;z-index:400;white-space:nowrap;}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 .ovr-choice{display:flex;gap:8px;margin-top:10px;}
 .btn-choice{flex:1;padding:9px;border-radius:var(--rsm,8px);border:1px solid var(--border2,#ccccc4);background:var(--surface2,#f8f8f5);color:var(--text,#1a1a16);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;}
@@ -217,7 +218,7 @@ input[type=file]{display:none;}
 </head>
 <body>
 
-<div class="app-header"><div class="app-logo">💴 家計簿</div></div>
+<div class="app-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div class="app-logo">💴 家計簿 <small id="test-label" style="font-size:10px"></small></div><button class="btn-sm" onclick="syncNow(true)">同期</button></div>
 
 <div class="main">
   <!-- CALENDAR -->
@@ -305,13 +306,12 @@ input[type=file]{display:none;}
         <input type="file" id="imp-legacy" accept=".json" onchange="importLegacy(this)">
       </div>
       <div class="set-sec">
-        <div class="set-sec-ttl">メール自動取込（Olive）</div>
-        <div class="set-item"><div class="set-info"><div class="set-name">自動取込</div><div class="set-sub" id="sync-status">未設定</div></div><button class="btn-sm" onclick="syncNow(true)">今すぐ取込</button></div>
-        <div style="display:flex;gap:6px;margin-top:8px">
-          <input type="password" id="sync-pass" placeholder="パスフレーズ" autocomplete="off" style="flex:1;padding:9px;border:1px solid var(--border2,#ccccc4);border-radius:8px;font-size:13px;background:var(--surface,#fff);color:var(--text,#1a1a16)">
-          <button class="btn-sm" onclick="saveSyncPass()">保存</button>
-        </div>
-        <div class="set-sub" style="margin-top:6px">三井住友カードの利用通知メールを自動で取り込みます。パスフレーズはシロから案内されたものを入力してください（初回のみ）。</div>
+        <div class="set-sec-ttl">Google連携・メール取込</div>
+        <div class="set-item"><div class="set-info"><div class="set-name">同期状況</div><div class="set-sub" id="sync-status">未接続</div></div><button class="btn-sm" onclick="connectGoogle()">Google接続</button></div>
+        <div class="set-item"><div class="set-info"><div class="set-name" id="mail-pending-count">確認待ち</div><div class="set-sub">過去分・重複候補・解析不能</div></div><button class="btn-sm" onclick="openMailReview()">確認</button></div>
+        <div class="bkup-row"><button class="btn-bkup" onclick="syncNow(true)">今すぐシート取込・同期</button><button class="btn-bkup" onclick="restoreCloud()">クラウドから復元</button><button class="btn-bkup" onclick="recoveryDownload()">復元前の控え</button></div>
+        <button class="btn-add-set" style="margin-top:8px" onclick="preferLocal()">競合時：端末データをクラウドに保存</button>
+        <p class="set-sub">V3.1 同期保護版。競合・取引消失の可能性がある場合は自動上書きを停止します。端末優先を選ぶ前に双方の件数を確認してください。Google認証期限が切れたら再接続してください。</p>
       </div>
     </div>
   </div>
@@ -410,7 +410,7 @@ input[type=file]{display:none;}
     <div class="fgrp"><label class="flbl">支払い方法（カード）</label><select class="fctl" id="card-pm-sel"></select></div>
     <div class="fgrp"><label class="flbl">締め日</label><input type="number" class="fctl" id="card-close" min="1" max="31" value="15"></div>
     <div class="fgrp"><label class="flbl">支払日</label><input type="number" class="fctl" id="card-pay" min="1" max="31" value="27"></div>
-    <div class="modal-foot"><button class="btn-cancel" onclick="closeModal('modal-card')">キャンセル</button><button class="btn-save" onclick="saveCard()">保存</button></div>
+    <div class="fgrp"><label class="flbl">締め月から支払月まで</label><select class="fctl" id="card-offset"><option value="0">当月</option><option value="1">翌月</option><option value="2">翌々月</option></select></div><div class="modal-foot"><button class="btn-cancel" onclick="closeModal('modal-card')">キャンセル</button><button class="btn-save" onclick="saveCard()">保存</button></div>
   </div>
 </div>
 
@@ -517,19 +517,21 @@ input[type=file]{display:none;}
         <p><b>エクスポート</b>: 全データをJSONファイルとして書き出します。iPhoneの共有シートが開くので「ファイルに保存」を選んでください。</p>
         <p><b>インポート</b>: エクスポートしたJSONファイルを選ぶと、そのデータに復元されます。</p>
         <p><b>年次CSV</b>: 選択中の年の全取引をCSV形式で書き出します。表計算ソフトでの集計や保管用に使えます。</p>
-        <p>設定画面には最終エクスポート日時が表示され、30日以上バックアップしていない場合はお知らせが出ます。データは端末内(ブラウザ)にしか保存されていないため、定期的なエクスポートをおすすめします。</p>
+        <p>設定画面には最終エクスポート日時が表示され、30日以上バックアップしていない場合はお知らせが出ます。Google連携中はクラウドにも履歴が保存されます。未同期時に備えて定期的なエクスポートもおすすめします。</p>
       </div>
     </details>
 
   </div>
 </div>
 
+<div class="modal-ov" id="modal-mail-review"><div class="modal"><div class="modal-hdr"><div class="modal-ttl">メール取込・確認待ち</div><div class="modal-x" onclick="closeModal('modal-mail-review')">✕</div></div><div id="mail-review-body" style="font-size:12px;line-height:1.7"></div></div></div>
+<div class="modal-ov" id="modal-adj"><div class="modal"><div class="modal-hdr"><div class="modal-ttl">立替・精算・返金</div><div class="modal-x" onclick="closeModal('modal-adj')">✕</div></div><div id="adj-body" style="font-size:12px;line-height:1.7"></div></div></div>
 <div class="toast" id="toast-el"></div>
 
 <script>
 // ===== STATE =====
-const SKEY='kakeibo_v4', VER='1.0';
-let S;
+const SKEY=location.pathname.endsWith('/index-v3-test.html')?'kakeibo_v4_test_v3':'kakeibo_v4', VER='1.0';
+let S,staleTab=false,lastLocalRaw=null;
 function defaultS(){
   const t=td();
   return{version:VER,transactions:[],fixedCosts:[],
@@ -538,14 +540,16 @@ function defaultS(){
     cards:[],templates:[],settings:{monthlyBudget:{},lastBackupAt:null},
     ui:{selectedDate:t,currentMonth:t.slice(0,7),activeTab:'calendar'}};
 }
-function loadS(){try{const r=localStorage.getItem(SKEY);if(r){const p=JSON.parse(r);if(p.version===VER){S=p;return;}}}catch(e){}S=defaultS();}
-function saveS(){localStorage.setItem(SKEY,JSON.stringify(S));}
+function loadS(){const raw=localStorage.getItem(SKEY)||(TEST_MODE?localStorage.getItem('kakeibo_v4'):null);if(raw){try{S=migrateState(JSON.parse(raw));return;}catch(e){alert('既存データを読み込めません。上書き防止のため停止します。');throw e;}}S=migrateState(defaultS());}
+function assertLocal(){if(staleTab||localStorage.getItem(SKEY)!==lastLocalRaw){staleTab=true;throw Error('別タブで変更されています。上書きせず停止しました');}}
+function persistLocal(){assertLocal();const raw=JSON.stringify(S);localStorage.setItem(SKEY,raw);lastLocalRaw=raw;}
+function saveS(){try{persistLocal();queueCloud();}catch(e){toast('保存停止：'+e.message);throw e;}}
 
 // ===== UTILS =====
-function uid(){return '_'+Math.random().toString(36).slice(2,10);}
+function uid(){return '_'+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2));}
 function td(){const d=new Date();return`${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`;}
 function z(n){return String(n).padStart(2,'0');}
-function parseAmt(s){return parseInt(String(s||0).replace(/,/g,''),10)||0;}
+function parseAmt(s){const v=String(s||'').normalize('NFKC').replace(/,/g,'').trim();const n=Number(v);return /^\d+$/.test(v)&&Number.isSafeInteger(n)&&n>0?n:0;}
 function fmt(n){return Number(n).toLocaleString('ja-JP');}
 function toast(msg){const el=document.getElementById('toast-el');el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2200);}
 function closeModal(id){document.getElementById(id).classList.remove('active');}
@@ -605,7 +609,7 @@ function makeSortable(el,onReorder){
 
 // ===== TAG SUGGEST =====
 function getAllTags(){
-  const freq={};
+  const freq=Object.create(null);
   S.transactions.forEach(t=>(t.tags||[]).forEach(tag=>{const k=tag.trim();if(!k)return;freq[k]=(freq[k]||0)+1;}));
   return Object.entries(freq).sort((a,b)=>b[1]-a[1]).map(([k])=>k);
 }
@@ -636,7 +640,7 @@ function attachTagSuggest(inputId,boxId){
   inp.addEventListener('blur',()=>setTimeout(()=>{box.style.display='none';},150));
 }
 function getAllTitles(){
-  const freq={};
+  const freq=Object.create(null);
   S.transactions.forEach(t=>{const k=(t.title||'').trim();if(!k)return;freq[k]=(freq[k]||0)+1;});
   return Object.entries(freq).sort((a,b)=>b[1]-a[1]).map(([k])=>k);
 }
@@ -650,7 +654,7 @@ function attachTitleSuggest(inputId,boxId){
     box.innerHTML='';
     matches.slice(0,6).forEach(t=>{
       const d=document.createElement('div');d.className='tagsug-item';d.textContent=t;
-      d.onmousedown=(e)=>{e.preventDefault();inp.value=t;box.style.display='none';inp.focus();};
+      d.onmousedown=(e)=>{e.preventDefault();inp.value=t;box.style.display='none';inp.dispatchEvent(new Event('change'));inp.focus();};
       box.appendChild(d);
     });
     box.style.display='block';
@@ -674,7 +678,7 @@ function genFcTxs(ym){
 function inR(date,fc){if(fc.startDate&&date<fc.startDate)return false;if(fc.endDate&&date>=fc.endDate)return false;return true;}
 function fcTx(fc,date){return{id:`${fc.id}_${date}`,date,type:fc.type||'expense',amount:fc.amount,categoryId:fc.categoryId,paymentMethodId:fc.paymentMethodId,title:fc.title,memo:'',isFixed:true,fixedCostId:fc.id,isOverride:false};}
 function ovrSet(){return new Set(S.transactions.filter(t=>t.isOverride).map(t=>`${t.fixedCostId}_${t.date}`));}
-function txsMonth(ym){const reg=S.transactions.filter(t=>t.date.startsWith(ym)&&!(t.isOverride&&t.amount===0)),fc=genFcTxs(ym),ovr=ovrSet();return[...reg,...fc.filter(f=>!ovr.has(`${f.fixedCostId}_${f.date}`))];}
+function txsMonth(ym){return grossRows(ym).map(projected);}
 function txsDate(date){return txsMonth(date.slice(0,7)).filter(t=>t.date===date).sort((a,b)=>{if(a.isFixed&&!b.isFixed)return 1;if(!a.isFixed&&b.isFixed)return-1;return a.id<b.id?1:-1;});}
 
 // ===== CARD FORECAST =====
@@ -683,8 +687,9 @@ function clampDay(y,m,day){const dim=new Date(y,m,0).getDate();return Math.min(d
 function cardPeriod(card,payDateStr){
   const[py,pm]=payDateStr.split('-').map(Number);
   let cy=py,cm=pm;
+  if(Number.isInteger(card.payOffset)){const target=new Date(py,pm-1-card.payOffset,1);cy=target.getFullYear();cm=target.getMonth()+1;}
   let close=new Date(cy,cm-1,clampDay(cy,cm,card.closingDay));
-  if(dstr(close)>payDateStr){cm--;if(cm<1){cm=12;cy--;}close=new Date(cy,cm-1,clampDay(cy,cm,card.closingDay));}
+  if(!Number.isInteger(card.payOffset)&&dstr(close)>payDateStr){cm--;if(cm<1){cm=12;cy--;}close=new Date(cy,cm-1,clampDay(cy,cm,card.closingDay));}
   let oy=cy,om=cm-1;if(om<1){om=12;oy--;}
   const prevClose=new Date(oy,om-1,clampDay(oy,om,card.closingDay));
   const start=new Date(prevClose);start.setDate(start.getDate()+1);
@@ -697,7 +702,8 @@ function cardAmount(card,payDateStr){
   let y=sy,m=sm;
   while(y<ey||(y===ey&&m<=em)){months.add(`${y}-${z(m)}`);m++;if(m>12){m=1;y++;}}
   let total=0;
-  months.forEach(ym=>{txsMonth(ym).forEach(t=>{if(t.paymentMethodId===card.paymentMethodId&&t.type==='expense'&&t.date>=start&&t.date<=end)total+=t.amount;});});
+  months.forEach(ym=>{grossRows(ym).forEach(t=>{if(t.paymentMethodId===card.paymentMethodId&&t.type==='expense'&&t.date>=start&&t.date<=end)total+=t.amount;});});
+  S.adjustments.filter(a=>a.kind==='refund'&&a.paymentMethodId===card.paymentMethodId&&a.date>=start&&a.date<=end).forEach(a=>total-=a.amount);
   return{total,start,end};
 }
 function nextPayDate(card,fromStr){
@@ -759,8 +765,10 @@ function renderDetail(){
     const badge=document.createElement('div');badge.className='tx-badge badge-'+tx.type;badge.textContent=tx.type==='expense'?'支出':'収入';
     const info=document.createElement('div');info.className='tx-info';
     const cat=S.categories.find(c=>c.id===tx.categoryId),pm=S.paymentMethods.find(p=>p.id===tx.paymentMethodId);
-    info.innerHTML=`<div class="tx-ttl">${tx.title||'（タイトルなし）'}</div><div class="tx-sub">${cat?cat.name:''}${pm?' · '+pm.name:''}${tx.memo?' · '+tx.memo:''}${(tx.tags&&tx.tags.length)?' · '+tx.tags.map(g=>'#'+g).join(' '):''}</div>`;
-    const amt=document.createElement('div');amt.className='tx-amt '+tx.type;amt.textContent=(tx.type==='expense'?'- ':'+ ')+'¥'+fmt(tx.amount);
+    info.innerHTML=`<div class="tx-ttl">${esc(tx.title||'（タイトルなし）')}</div><div class="tx-sub">${esc(cat?cat.name:'')}${esc(pm?' · '+pm.name:'')}${esc(tx.memo?' · '+tx.memo:'')}${esc((tx.tags&&tx.tags.length)?' · '+tx.tags.map(g=>'#'+g).join(' '):'')}</div>`;
+    if(tx.mailId){const badge=document.createElement('span');badge.className='tx-sub';badge.textContent='メール連携';info.append(badge);}
+    const amt=document.createElement('div');amt.className='tx-amt '+tx.type;amt.textContent=(tx.type==='expense'?'- ':'+ ')+'¥'+fmt(tx.amount)+(tx.grossAmount!==tx.amount?'*':'');
+    if(tx.grossAmount!==tx.amount){amt.title='決済額 ¥'+fmt(tx.grossAmount)+'（自己負担表示）';const label=document.createElement('div');label.className='tx-sub';label.textContent='決済 ¥'+fmt(tx.grossAmount)+' / 自己負担 ¥'+fmt(tx.amount);info.append(label);}
     const acts=document.createElement('div');acts.className='tx-acts';
     if(tx.isFixed){
       const eb=document.createElement('button');eb.className='btn-sm';eb.textContent='編集';
@@ -769,8 +777,9 @@ function renderDetail(){
       const eb=document.createElement('button');eb.className='btn-sm';eb.textContent='編集';
       eb.onclick=()=>openEditModal(tx);acts.appendChild(eb);
       const db=document.createElement('button');db.className='btn-sm del';db.textContent='削除';
-      db.onclick=()=>askConfirm('この取引を削除しますか？',()=>{S.transactions=S.transactions.filter(t=>t.id!==tx.id);saveS();toast('削除しました');renderCal();});
+      db.onclick=()=>askConfirm('この取引を削除しますか？',()=>{if(!deleteAllowed([tx.id]))return toast('先に立替・返金記録を取り消してください');removeTxs([tx.id]);saveS();toast('削除しました');renderCal();});
       acts.appendChild(db);
+      if(tx.type==='expense'){const ab=document.createElement('button');ab.className='btn-sm';ab.textContent='精算';ab.onclick=()=>addAdjustmentUI(tx.id);acts.appendChild(ab);}
     }
     item.appendChild(badge);item.appendChild(info);item.appendChild(amt);item.appendChild(acts);list.appendChild(item);
   });
@@ -778,10 +787,10 @@ function renderDetail(){
 
 function selectDate(date){S.ui.selectedDate=date;saveS();renderCal();}
 function goToday(){const t=td();S.ui.selectedDate=t;S.ui.currentMonth=t.slice(0,7);saveS();renderCal();}
-function prevMonth(){const[y,m]=S.ui.currentMonth.split('-').map(Number),d=new Date(y,m-2,1);S.ui.currentMonth=`${d.getFullYear()}-${z(d.getMonth()+1)}`;saveS();renderCal();}
-function nextMonth(){const[y,m]=S.ui.currentMonth.split('-').map(Number),d=new Date(y,m,1);S.ui.currentMonth=`${d.getFullYear()}-${z(d.getMonth()+1)}`;saveS();renderCal();}
+function prevMonth(){const[y,m]=S.ui.currentMonth.split('-').map(Number),d=new Date(y,m-2,1);onMonthPick(dstr(d).slice(0,7));}
+function nextMonth(){const[y,m]=S.ui.currentMonth.split('-').map(Number),d=new Date(y,m,1);onMonthPick(dstr(d).slice(0,7));}
 function openMonthPicker(){const mp=document.getElementById('month-pick');mp.style.pointerEvents='auto';mp.click();setTimeout(()=>mp.style.pointerEvents='none',500);}
-function onMonthPick(v){if(v){S.ui.currentMonth=v;saveS();renderCal();}}
+function onMonthPick(v){if(v){S.ui.currentMonth=v;const [y,m]=v.split('-').map(Number);S.ui.selectedDate=v+'-'+z(clampDay(y,m,Number(S.ui.selectedDate.slice(-2))||1));saveS();renderCal();}}
 
 // ===== INPUT TAB =====
 let itType='expense';
@@ -796,9 +805,10 @@ function renderIT(){
 function submitIT(){
   const date=document.getElementById('it-date').value,title=document.getElementById('it-title').value.trim(),amount=parseAmt(document.getElementById('it-amt').value);
   if(!date||!title||!amount){toast('日付・タイトル・金額は必須です');return;}
-  S.transactions=[...S.transactions,{id:uid(),date,type:itType,amount,categoryId:document.getElementById('it-cat').value,paymentMethodId:document.getElementById('it-pm').value,title,memo:document.getElementById('it-memo').value.trim(),tags:parseTags(document.getElementById('it-tags').value),isOverride:false,fixedCostId:null}];
+  const tx={id:uid(),date,type:itType,amount,categoryId:document.getElementById('it-cat').value,paymentMethodId:document.getElementById('it-pm').value,title,memo:document.getElementById('it-memo').value.trim(),tags:parseTags(document.getElementById('it-tags').value),isOverride:false,fixedCostId:null};
+  if(!preventDuplicate(tx))return;S.transactions.push(tx);learnTx(tx);
   S.ui.selectedDate=date;saveS();toast('保存しました');
-  document.getElementById('it-title').value='';document.getElementById('it-amt').value='';document.getElementById('it-memo').value='';document.getElementById('it-tags').value='';
+  document.getElementById('it-title').value='';document.getElementById('it-amt').value='';document.getElementById('it-memo').value='';document.getElementById('it-tags').value='';$('it-cat').value='';
   renderCal();
 }
 
@@ -811,10 +821,11 @@ function openAddModal(){
   document.getElementById('mtx-ttl').textContent='取引を追加';
   document.getElementById('mt-date').value=S.ui.selectedDate;
   document.getElementById('mt-title').value='';document.getElementById('mt-amt').value='';document.getElementById('mt-memo').value='';document.getElementById('mt-tags').value='';
-  fillSel('mt-cat',activeCategories());fillSel('mt-pm',activePaymentMethods());
+  fillSel('mt-cat',activeCategories(),'');fillSel('mt-pm',activePaymentMethods(),'');
   openModal('modal-tx');
 }
 function openEditModal(tx){
+  tx=S.transactions.find(t=>t.id===tx.id)||tx;
   editTxId=tx.id;setMT(tx.type);resetMtSave();
   document.getElementById('mtx-ttl').textContent='取引を編集';
   document.getElementById('mt-date').value=tx.date;document.getElementById('mt-title').value=tx.title;
@@ -826,10 +837,14 @@ function openEditModal(tx){
 function saveMtx(){
   const date=document.getElementById('mt-date').value,title=document.getElementById('mt-title').value.trim(),amount=parseAmt(document.getElementById('mt-amt').value);
   if(!date||!title||!amount){toast('日付・タイトル・金額は必須です');return;}
-  const tx={id:editTxId||uid(),date,type:mtType,amount,categoryId:document.getElementById('mt-cat').value,paymentMethodId:document.getElementById('mt-pm').value,title,memo:document.getElementById('mt-memo').value.trim(),tags:parseTags(document.getElementById('mt-tags').value),isOverride:false,fixedCostId:null};
+  const prev=S.transactions.find(t=>t.id===editTxId);
+  const tx={...prev,id:editTxId||uid(),date:prev?.isOverride?prev.date:date,type:mtType,amount,categoryId:document.getElementById('mt-cat').value,paymentMethodId:document.getElementById('mt-pm').value,title,memo:document.getElementById('mt-memo').value.trim(),tags:parseTags(document.getElementById('mt-tags').value),isOverride:!!prev?.isOverride,fixedCostId:prev?.fixedCostId||null};
+  if(prev&&(prev.advanceAmount||adjSum(prev.id,'refund'))&&(mtType!=='expense'||amount<(prev.advanceAmount||0)+adjSum(prev.id,'refund')))return toast('精算・返金額との整合性を確認');
+  if(prev?.mailId&&(prev.date!==date||prev.paymentMethodId!==tx.paymentMethodId||prev.amount!==amount||prev.type!==mtType)&&!window.confirm('メール通知と異なる内容になります。変更しますか？'))return;
+  if(!prev&&!preventDuplicate(tx))return;
   if(editTxId)S.transactions=S.transactions.map(t=>t.id===editTxId?tx:t);
   else{S.transactions=[...S.transactions,tx];S.ui.selectedDate=date;}
-  saveS();closeModal('modal-tx');toast('保存しました');renderCal();
+  learnTx(tx);saveS();closeModal('modal-tx');toast('保存しました');renderCal();
 }
 
 // ===== SPLIT ENTRY (レシート分割入力) =====
@@ -860,13 +875,14 @@ function saveSplit(){
   const date=document.getElementById('sp-date').value,title=document.getElementById('sp-title').value.trim();
   if(!date||!title){toast('日付とタイトルは必須です');return;}
   const pmId=document.getElementById('sp-pm').value,tags=parseTags(document.getElementById('sp-tags').value);
-  const rows=[...document.querySelectorAll('#sp-rows .split-row')],newTxs=[];
+  const rows=[...document.querySelectorAll('#sp-rows .split-row')],newTxs=[],splitGroup=uid();
   rows.forEach(row=>{
     const catId=row.querySelector('.sp-cat').value,amount=parseAmt(row.querySelector('.sp-amt').value);
     if(amount<=0)return;
-    newTxs.push({id:uid(),date,type:'expense',amount,categoryId:catId,paymentMethodId:pmId,title,memo:'',tags,isOverride:false,fixedCostId:null});
+    newTxs.push({id:uid(),splitGroup,date,type:'expense',amount,categoryId:catId,paymentMethodId:pmId,title,memo:'',tags,isOverride:false,fixedCostId:null});
   });
   if(!newTxs.length){toast('金額を入力してください');return;}
+  if(!preventDuplicate({...newTxs[0],id:splitGroup,amount:newTxs.reduce((n,t)=>n+t.amount,0)}))return;
   S.transactions=[...S.transactions,...newTxs];
   S.ui.selectedDate=date;saveS();closeModal('modal-split');toast(`${newTxs.length}件まとめて保存しました`);renderCal();
 }
@@ -902,16 +918,16 @@ function doOvrDel(){
 
 // ===== ANALYSIS =====
 let anaV='monthly',morePay=false,moreGenre=false,searchQ='',genreType='expense',tagScope='all',selectedTag='',trendCatId='',trendType='expense',selectedIds=new Set();
-function setAna(v){anaV=v;morePay=false;moreGenre=false;if(v!=='search')selectedIds.clear();document.querySelectorAll('.seg-btn').forEach((b,i)=>b.classList.toggle('active',['monthly','yearly','payment','genre','trend','tags','search'][i]===v));renderAna();}
+function setAna(v){anaV=v;morePay=false;moreGenre=false;if(v!=='search')selectedIds.clear();document.querySelectorAll('.ana-seg .seg-btn').forEach((b,i)=>b.classList.toggle('active',['monthly','yearly','payment','genre','trend','tags','search'][i]===v));renderAna();}
 function renderAna(){const el=document.getElementById('ana-body');el.innerHTML='';if(anaV==='monthly')anaMonthly(el);else if(anaV==='yearly')anaYearly(el);else if(anaV==='payment')anaPay(el);else if(anaV==='genre')anaGenre(el);else if(anaV==='trend')anaTrend(el);else if(anaV==='tags')anaTags(el);else anaSearch(el);}
 function mTot(ym){const txs=txsMonth(ym);let e=0,i=0;txs.forEach(t=>{if(t.type==='expense')e+=t.amount;else i+=t.amount;});return{e,i,b:i-e};}
 function pctChange(cur,prev){if(prev<=0)return null;return Math.round((cur-prev)/prev*100);}
-function trendHtml(pct,goodWhenDown){
-  if(pct===null)return'<div style="font-size:10px;color:#96968a;margin-top:4px">前月データなし</div>';
+function trendHtml(pct,goodWhenDown,label='前月'){
+  if(pct===null)return`<div style="font-size:10px;color:#96968a;margin-top:4px">${label}データなし</div>`;
   const good=goodWhenDown?pct<0:pct>0;
   const color=pct===0?'#96968a':(good?'#18b868':'#e03055');
   const arrow=pct>0?'▲':pct<0?'▼':'―';
-  return`<div style="font-size:10px;font-weight:700;color:${color};margin-top:4px">${arrow} ${Math.abs(pct)}% 前月比</div>`;
+  return`<div style="font-size:10px;font-weight:700;color:${color};margin-top:4px">${arrow} ${Math.abs(pct)}% ${label}比</div>`;
 }
 function anaMonthly(el){
   const ym=S.ui.currentMonth,{e,i,b}=mTot(ym),bdg=(S.settings.monthlyBudget||{})[ym]||0;
@@ -931,7 +947,7 @@ function anaMonthly(el){
   if(topTxs.length){
     const twrap=document.createElement('div');twrap.innerHTML='<div class="sec-label" style="margin-bottom:8px">高額支出トップ3</div>';
     const tlist=document.createElement('div');tlist.className='rank-list';
-    topTxs.forEach((t,idx)=>{const[,mm,dd]=t.date.split('-');tlist.innerHTML+=`<div class="rank-item"><div class="rank-n">${idx+1}</div><div class="rank-name">${t.title||'（無題）'}<span style="color:#96968a;font-size:9px;margin-left:5px">${parseInt(mm)}/${parseInt(dd)}</span></div><div class="rank-amt">¥${fmt(t.amount)}</div></div>`;});
+    topTxs.forEach((t,idx)=>{const[,mm,dd]=t.date.split('-');tlist.innerHTML+=`<div class="rank-item"><div class="rank-n">${idx+1}</div><div class="rank-name">${esc(t.title||'（無題）')}<span style="color:#96968a;font-size:9px;margin-left:5px">${parseInt(mm)}/${parseInt(dd)}</span></div><div class="rank-amt">¥${fmt(t.amount)}</div></div>`;});
     twrap.appendChild(tlist);el.appendChild(twrap);
   }
 }
@@ -942,7 +958,7 @@ function anaYearly(el){
   const pData=Array.from({length:12},(_,i)=>mTot(`${py}-${z(i+1)}`));
   const pE=pData.reduce((s,d)=>s+d.e,0),pI=pData.reduce((s,d)=>s+d.i,0);
   const ePct=pctChange(yE,pE),iPct=pctChange(yI,pI);
-  el.innerHTML=`<div class="stats-grid"><div class="stat-card"><div class="stat-lbl">年間支出</div><div class="stat-val expense">¥${fmt(yE)}</div>${trendHtml(ePct,true)}</div><div class="stat-card"><div class="stat-lbl">年間収入</div><div class="stat-val income">¥${fmt(yI)}</div>${trendHtml(iPct,false)}</div><div class="stat-card" style="grid-column:1/3"><div class="stat-lbl">年間収支</div><div class="stat-val ${yB>=0?'pos':'neg'}">${yB>=0?'+':''}¥${fmt(yB)}</div></div></div>`;
+  el.innerHTML=`<div class="stats-grid"><div class="stat-card"><div class="stat-lbl">年間支出</div><div class="stat-val expense">¥${fmt(yE)}</div>${trendHtml(ePct,true,'前年')}</div><div class="stat-card"><div class="stat-lbl">年間収入</div><div class="stat-val income">¥${fmt(yI)}</div>${trendHtml(iPct,false,'前年')}</div><div class="stat-card" style="grid-column:1/3"><div class="stat-lbl">年間収支</div><div class="stat-val ${yB>=0?'pos':'neg'}">${yB>=0?'+':''}¥${fmt(yB)}</div></div></div>`;
   const mx=Math.max(1,...data.map(d=>Math.max(d.e,d.i)));
   const hdr=document.createElement('div');hdr.className='sec-label';hdr.style.marginBottom='10px';hdr.textContent=`${y}年 月別推移`;el.appendChild(hdr);
   const bl=document.createElement('div');bl.className='bar-list';
@@ -950,6 +966,8 @@ function anaYearly(el){
   el.appendChild(bl);
 }
 function anaPay(el){
+  const open=S.transactions.filter(t=>(t.advanceAmount||0)>adjSum(t.id,'recovery'));if(open.length){const h=document.createElement('div');h.className='sec-label';h.textContent='未回収の立替金 ¥'+fmt(open.reduce((n,t)=>n+t.advanceAmount-adjSum(t.id,'recovery'),0));el.append(h);for(const t of open){const b=document.createElement('button');b.className='btn-add-set';b.style.marginBottom='6px';b.textContent=t.title+' ¥'+fmt(t.advanceAmount-adjSum(t.id,'recovery'));b.onclick=()=>addAdjustmentUI(t.id);el.append(b);}}
+  renderStatements(el);
   const cards=S.cards.filter(c=>!c.archived);
   if(cards.length){
     const fh=document.createElement('div');fh.className='sec-label';fh.style.marginBottom='10px';fh.textContent='カード引き落とし予定（次回）';el.appendChild(fh);
@@ -958,18 +976,18 @@ function anaPay(el){
       const pm=S.paymentMethods.find(p=>p.id===card.paymentMethodId);
       const pd=nextPayDate(card,td()),{total,start,end}=cardAmount(card,pd);
       const[,pmm,pdd]=pd.split('-'),[,smm,sdd]=start.split('-'),[,emm,edd]=end.split('-');
-      fl.innerHTML+=`<div class="rank-item" style="flex-direction:column;align-items:stretch"><div style="display:flex;align-items:center;gap:8px"><div class="rank-name">${pm?pm.name:'不明'}</div><div class="rank-amt">¥${fmt(total)}</div></div><div style="font-size:10px;color:#96968a;margin-top:3px">支払日: ${parseInt(pmm)}月${parseInt(pdd)}日 ・ 対象期間: ${parseInt(smm)}月${parseInt(sdd)}日〜${parseInt(emm)}月${parseInt(edd)}日</div></div>`;
+      fl.innerHTML+=`<div class="rank-item" style="flex-direction:column;align-items:stretch"><div style="display:flex;align-items:center;gap:8px"><div class="rank-name">${esc(pm?pm.name:'不明')}</div><div class="rank-amt">¥${fmt(total)}</div></div><div style="font-size:10px;color:#96968a;margin-top:3px">支払日: ${parseInt(pmm)}月${parseInt(pdd)}日 ・ 対象期間: ${parseInt(smm)}月${parseInt(sdd)}日〜${parseInt(emm)}月${parseInt(edd)}日</div></div>`;
     });
     el.appendChild(fl);
   }
-  const map={};txsMonth(S.ui.currentMonth).filter(t=>t.type==='expense').forEach(t=>{const pm=S.paymentMethods.find(p=>p.id===t.paymentMethodId);const n=pm?pm.name:'不明';map[n]=(map[n]||0)+t.amount;});
+  const map=Object.create(null);txsMonth(S.ui.currentMonth).filter(t=>t.type==='expense').forEach(t=>{const pm=S.paymentMethods.find(p=>p.id===t.paymentMethodId);const n=pm?pm.name:'不明';map[n]=(map[n]||0)+t.amount;});
   const sorted=Object.entries(map).sort((a,b)=>b[1]-a[1]),show=morePay?sorted:sorted.slice(0,5);
   const total=sorted.reduce((s,[,a])=>s+a,0);
   const hdr=document.createElement('div');hdr.className='sec-label';hdr.style.marginBottom='10px';hdr.textContent='支払い別 支出';el.appendChild(hdr);
   const list=document.createElement('div');list.className='rank-list';
   show.forEach(([n,a],i)=>{
     const pct=total>0?Math.round(a/total*100):0;
-    list.innerHTML+=`<div class="rank-item" style="flex-direction:column;align-items:stretch"><div style="display:flex;align-items:center;gap:8px"><div class="rank-n">${i+1}</div><div class="rank-name">${n}</div><div class="rank-amt">¥${fmt(a)}</div></div><div class="bar-bg" style="height:6px;margin-top:6px"><div class="bar-e" style="width:${pct}%"></div></div><div style="font-size:9px;color:#96968a;margin-top:3px;text-align:right">${pct}%</div></div>`;
+    list.innerHTML+=`<div class="rank-item" style="flex-direction:column;align-items:stretch"><div style="display:flex;align-items:center;gap:8px"><div class="rank-n">${i+1}</div><div class="rank-name">${esc(n)}</div><div class="rank-amt">¥${fmt(a)}</div></div><div class="bar-bg" style="height:6px;margin-top:6px"><div class="bar-e" style="width:${pct}%"></div></div><div style="font-size:9px;color:#96968a;margin-top:3px;text-align:right">${pct}%</div></div>`;
   });
   el.appendChild(list);
   if(sorted.length>5){const b=document.createElement('button');b.className='btn-more';b.textContent=morePay?'▲ 閉じる':`▼ もっと見る（残り${sorted.length-5}件）`;b.onclick=()=>{morePay=!morePay;renderAna();};el.appendChild(b);}
@@ -979,14 +997,14 @@ function anaGenre(el){
   const be=document.createElement('button');be.className='seg-btn'+(genreType==='expense'?' active':'');be.textContent='支出';be.onclick=()=>{genreType='expense';renderAna();};
   const bi=document.createElement('button');bi.className='seg-btn'+(genreType==='income'?' active':'');bi.textContent='収入';bi.onclick=()=>{genreType='income';renderAna();};
   toggleWrap.appendChild(be);toggleWrap.appendChild(bi);el.appendChild(toggleWrap);
-  const map={};txsMonth(S.ui.currentMonth).filter(t=>t.type===genreType).forEach(t=>{const cat=S.categories.find(c=>c.id===t.categoryId);const n=cat?cat.name:'未分類';map[n]=(map[n]||0)+t.amount;});
+  const map=Object.create(null);txsMonth(S.ui.currentMonth).filter(t=>t.type===genreType).forEach(t=>{const cat=S.categories.find(c=>c.id===t.categoryId);const n=cat?cat.name:'未分類';map[n]=(map[n]||0)+t.amount;});
   const sorted=Object.entries(map).sort((a,b)=>b[1]-a[1]),show=moreGenre?sorted:sorted.slice(0,5);
   const total=sorted.reduce((s,[,a])=>s+a,0);
   const hdr=document.createElement('div');hdr.className='sec-label';hdr.style.marginBottom='10px';hdr.textContent=`ジャンル別 ${genreType==='expense'?'支出':'収入'}`;el.appendChild(hdr);
   const list=document.createElement('div');list.className='rank-list';
   show.forEach(([n,a],i)=>{
     const pct=total>0?Math.round(a/total*100):0,barColor=genreType==='income'?'rgba(24,184,104,.55)':'rgba(224,48,85,.55)';
-    list.innerHTML+=`<div class="rank-item" style="flex-direction:column;align-items:stretch"><div style="display:flex;align-items:center;gap:8px"><div class="rank-n">${i+1}</div><div class="rank-name">${n}</div><div class="rank-amt${genreType==='income'?' income':''}">¥${fmt(a)}</div></div><div class="bar-bg" style="height:6px;margin-top:6px"><div class="bar-e" style="width:${pct}%;background:${barColor}"></div></div><div style="font-size:9px;color:#96968a;margin-top:3px;text-align:right">${pct}%</div></div>`;
+    list.innerHTML+=`<div class="rank-item" style="flex-direction:column;align-items:stretch"><div style="display:flex;align-items:center;gap:8px"><div class="rank-n">${i+1}</div><div class="rank-name">${esc(n)}</div><div class="rank-amt${genreType==='income'?' income':''}">¥${fmt(a)}</div></div><div class="bar-bg" style="height:6px;margin-top:6px"><div class="bar-e" style="width:${pct}%;background:${barColor}"></div></div><div style="font-size:9px;color:#96968a;margin-top:3px;text-align:right">${pct}%</div></div>`;
   });
   el.appendChild(list);
   if(sorted.length>5){const b=document.createElement('button');b.className='btn-more';b.textContent=moreGenre?'▲ 閉じる':`▼ もっと見る（残り${sorted.length-5}件）`;b.onclick=()=>{moreGenre=!moreGenre;renderAna();};el.appendChild(b);}
@@ -997,7 +1015,7 @@ function anaTrend(el){
   const bi=document.createElement('button');bi.className='seg-btn'+(trendType==='income'?' active':'');bi.textContent='収入';bi.onclick=()=>{trendType='income';renderAna();};
   toggleWrap.appendChild(be);toggleWrap.appendChild(bi);el.appendChild(toggleWrap);
   const sel=document.createElement('select');sel.className='fctl';sel.style.marginBottom='12px';
-  sel.innerHTML='<option value="">-- ジャンルを選択 --</option>'+S.categories.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+  sel.innerHTML='<option value="">-- ジャンルを選択 --</option>'+S.categories.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
   sel.value=trendCatId;sel.onchange=()=>{trendCatId=sel.value;renderAna();};
   el.appendChild(sel);
   if(!trendCatId){const empty=document.createElement('div');empty.className='empty';empty.textContent='ジャンルを選ぶと、月別の推移が見られます。';el.appendChild(empty);return;}
@@ -1008,7 +1026,7 @@ function anaTrend(el){
     return{l:`${idx+1}月`,v:sum};
   });
   const total=data.reduce((s,d)=>s+d.v,0),avg=Math.round(total/12);
-  const hdr=document.createElement('div');hdr.className='sec-label';hdr.style.marginBottom='10px';hdr.textContent=`${y}年 ${cat?cat.name:''}の月別推移（年間計 ¥${fmt(total)}・月平均 ¥${fmt(avg)}）`;
+  const hdr=document.createElement('div');hdr.className='sec-label';hdr.style.marginBottom='10px';hdr.textContent=`${y}年 ${esc(cat?cat.name:'')}の月別推移（年間計 ¥${fmt(total)}・月平均 ¥${fmt(avg)}）`;
   el.appendChild(hdr);
   const mx=Math.max(1,...data.map(d=>d.v)),barColor=trendType==='income'?'rgba(24,184,104,.55)':'rgba(224,48,85,.55)';
   const bl=document.createElement('div');bl.className='bar-list';
@@ -1017,7 +1035,7 @@ function anaTrend(el){
 }
 function tagAgg(scope){
   const list=scope==='month'?txsMonth(S.ui.currentMonth):allSearchableTxs();
-  const map={};
+  const map=Object.create(null);
   list.forEach(t=>{(t.tags||[]).forEach(tag=>{const key=tag.trim();if(!key)return;if(!map[key])map[key]={e:0,i:0,items:[]};if(t.type==='expense')map[key].e+=t.amount;else map[key].i+=t.amount;map[key].items.push(t);});});
   return map;
 }
@@ -1038,7 +1056,7 @@ function anaTags(el){
     const card=document.createElement('div');card.className='stats-grid';
     card.innerHTML=`<div class="stat-card"><div class="stat-lbl">支出合計</div><div class="stat-val expense">¥${fmt(d.e)}</div></div><div class="stat-card"><div class="stat-lbl">収入合計</div><div class="stat-val income">¥${fmt(d.i)}</div></div>`;
     el.appendChild(card);
-    const catMap={};
+    const catMap=Object.create(null);
     d.items.filter(t=>t.type==='expense').forEach(t=>{const cat=S.categories.find(c=>c.id===t.categoryId);const n=cat?cat.name:'未分類';catMap[n]=(catMap[n]||0)+t.amount;});
     const catSorted=Object.entries(catMap).sort((a,b)=>b[1]-a[1]);
     if(catSorted.length){
@@ -1048,7 +1066,7 @@ function anaTags(el){
       const clist=document.createElement('div');clist.className='rank-list';
       catSorted.forEach(([n,a],idx)=>{
         const pct=ctotal>0?Math.round(a/ctotal*100):0;
-        clist.innerHTML+=`<div class="rank-item" style="flex-direction:column;align-items:stretch"><div style="display:flex;align-items:center;gap:8px"><div class="rank-n">${idx+1}</div><div class="rank-name">${n}</div><div class="rank-amt">¥${fmt(a)}</div></div><div class="bar-bg" style="height:6px;margin-top:6px"><div class="bar-e" style="width:${pct}%"></div></div><div style="font-size:9px;color:#96968a;margin-top:3px;text-align:right">${pct}%</div></div>`;
+        clist.innerHTML+=`<div class="rank-item" style="flex-direction:column;align-items:stretch"><div style="display:flex;align-items:center;gap:8px"><div class="rank-n">${idx+1}</div><div class="rank-name">${esc(n)}</div><div class="rank-amt">¥${fmt(a)}</div></div><div class="bar-bg" style="height:6px;margin-top:6px"><div class="bar-e" style="width:${pct}%"></div></div><div style="font-size:9px;color:#96968a;margin-top:3px;text-align:right">${pct}%</div></div>`;
       });
       el.appendChild(clist);
     }
@@ -1057,26 +1075,24 @@ function anaTags(el){
       const cat=S.categories.find(c=>c.id===t.categoryId);
       const[,mm,dd]=t.date.split('-');
       const item=document.createElement('div');item.className='search-item';
-      item.innerHTML=`<div class="search-date">${parseInt(mm)}/${parseInt(dd)}</div><div class="search-info"><div class="search-ttl">${t.title||'（タイトルなし）'}</div><div class="search-sub">${cat?cat.name:''}</div></div><div class="search-amt ${t.type}">${t.type==='expense'?'- ':'+ '}¥${fmt(t.amount)}</div>`;
+      item.innerHTML=`<div class="search-date">${parseInt(mm)}/${parseInt(dd)}</div><div class="search-info"><div class="search-ttl">${esc(t.title||'（タイトルなし）')}</div><div class="search-sub">${esc(cat?cat.name:'')}</div></div><div class="search-amt ${t.type}">${t.type==='expense'?'- ':'+ '}¥${fmt(t.amount)}</div>`;
       list.appendChild(item);
     });
     el.appendChild(list);
   }
 }
 function allSearchableTxs(){
-  const map={};
-  S.transactions.forEach(t=>{if(t.amount>0)map[t.id]=t;});
-  const years=new Set();
-  S.transactions.forEach(t=>years.add(t.date.slice(0,4)));
-  years.add(S.ui.currentMonth.slice(0,4));
-  years.forEach(y=>{for(let mo=1;mo<=12;mo++){genFcTxs(`${y}-${z(mo)}`).forEach(f=>{if(!map[f.id])map[f.id]=f;});}});
-  const ovr=ovrSet();
-  return Object.values(map).filter(t=>!(t.fixedCostId&&ovr.has(`${t.fixedCostId}_${t.date}`)));
+ const months=new Set(S.transactions.map(t=>t.date.slice(0,7)));months.add(S.ui.currentMonth);
+ for(const f of S.fixedCosts){if(!f.startDate)continue;let d=new Date(f.startDate.slice(0,7)+'-01T00:00:00');const end=(f.endDate||td()).slice(0,7);for(let n=0;n<1200&&dstr(d).slice(0,7)<=end;n++,d.setMonth(d.getMonth()+1))months.add(dstr(d).slice(0,7));}
+ return [...months].flatMap(ym=>txsMonth(ym));
 }
+let searchFilters={from:'',to:'',cat:'',pm:'',type:'',min:'',max:'',source:''};
 function anaSearch(el){
-  el.innerHTML=`<input type="text" class="search-box" id="search-inp" placeholder="タイトル・メモ・タグで検索">`;
+  el.innerHTML=`<input type="text" class="search-box" id="search-inp" placeholder="タイトル・メモ・タグで検索"><details style="margin-bottom:10px"><summary>絞り込み条件</summary><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px"><label class="flbl">開始日<input class="fctl" type="date" id="sf-from"></label><label class="flbl">終了日<input class="fctl" type="date" id="sf-to"></label><label class="flbl">ジャンル<select class="fctl" id="sf-cat"></select></label><label class="flbl">支払い方法<select class="fctl" id="sf-pm"></select></label><label class="flbl">種別<select class="fctl" id="sf-type"><option value="">すべて</option><option value="expense">支出</option><option value="income">収入</option></select></label><label class="flbl">登録元<select class="fctl" id="sf-source"><option value="">すべて</option><option value="mail">メール連携</option><option value="manual">その他</option></select></label><label class="flbl">最低額<input type="number" min="0" class="fctl" id="sf-min"></label><label class="flbl">最高額<input type="number" min="0" class="fctl" id="sf-max"></label></div></details>`;
+  fillSel('sf-cat',S.categories);fillSel('sf-pm',S.paymentMethods);
+  for(const k of Object.keys(searchFilters)){$('sf-'+k).value=searchFilters[k];$('sf-'+k).onchange=()=>{searchFilters[k]=$('sf-'+k).value;selectedIds.clear();draw();};}
   const inp=document.getElementById('search-inp');
-  inp.value=searchQ;inp.focus();
+  inp.value=searchQ;
   const bulkBar=document.createElement('div');el.appendChild(bulkBar);
   const resWrap=document.createElement('div');el.appendChild(resWrap);
   function renderBulkBar(){
@@ -1091,7 +1107,7 @@ function anaSearch(el){
     fillSel('bulk-cat-sel',activeCategories());
     document.getElementById('bulk-cat-btn').onclick=()=>{
       const catId=document.getElementById('bulk-cat-sel').value;if(!catId){toast('ジャンルを選択してください');return;}
-      S.transactions=S.transactions.map(t=>selectedIds.has(t.id)?{...t,categoryId:catId}:t);
+      S.transactions=S.transactions.map(t=>selectedIds.has(t.id)?{...t,categoryId:catId}:t);S.transactions.filter(t=>selectedIds.has(t.id)).forEach(learnTx);
       saveS();toast(`${selectedIds.size}件のジャンルを変更しました`);renderAna();
     };
     document.getElementById('bulk-tag-btn').onclick=()=>{
@@ -1107,7 +1123,7 @@ function anaSearch(el){
     };
     document.getElementById('bulk-del-btn').onclick=()=>{
       askConfirm(`選択した${selectedIds.size}件を削除しますか？`,()=>{
-        S.transactions=S.transactions.filter(t=>!selectedIds.has(t.id));
+        if(!deleteAllowed([...selectedIds]))return toast('精算・返金のある取引は先に精算記録を取り消してください');removeTxs([...selectedIds]);
         selectedIds.clear();saveS();toast('削除しました');renderAna();renderCal();
       });
     };
@@ -1115,8 +1131,8 @@ function anaSearch(el){
   function draw(){
     const q=searchQ.trim().toLowerCase();
     renderBulkBar();
-    if(!q){resWrap.innerHTML='<div class="empty">キーワードを入力してください</div>';return;}
-    const all=allSearchableTxs().filter(t=>(t.title||'').toLowerCase().includes(q)||(t.memo||'').toLowerCase().includes(q)||(t.tags||[]).join(' ').toLowerCase().includes(q));
+    const f=searchFilters;
+    const all=allSearchableTxs().filter(t=>(!q||[t.title,t.merchant,t.memo,...(t.tags||[])].some(x=>String(x||'').toLowerCase().includes(q)))&&(!f.from||t.date>=f.from)&&(!f.to||t.date<=f.to)&&(!f.cat||t.categoryId===f.cat)&&(!f.pm||t.paymentMethodId===f.pm)&&(!f.type||t.type===f.type)&&(!f.min||t.amount>=Number(f.min))&&(!f.max||t.amount<=Number(f.max))&&(!f.source||(f.source==='mail'?!!t.mailId:!t.mailId)));
     all.sort((a,b)=>a.date<b.date?1:-1);
     if(!all.length){resWrap.innerHTML='<div class="empty">該当する取引がありません</div>';return;}
     let total=0;all.forEach(t=>{if(t.type==='expense')total+=t.amount;});
@@ -1132,13 +1148,13 @@ function anaSearch(el){
         item.appendChild(cb);
       }
       const rest=document.createElement('div');rest.style.display='contents';
-      rest.innerHTML=`<div class="search-date">${parseInt(mm)}/${parseInt(dd)}</div><div class="search-info"><div class="search-ttl">${t.title||'（タイトルなし）'}</div><div class="search-sub">${cat?cat.name:''}${pm?' · '+pm.name:''}${t.memo?' · '+t.memo:''}${(t.tags&&t.tags.length)?' · '+t.tags.map(g=>'#'+g).join(' '):''}</div></div><div class="search-amt ${t.type}">${t.type==='expense'?'- ':'+ '}¥${fmt(t.amount)}</div>`;
+      rest.innerHTML=`<div class="search-date">${parseInt(mm)}/${parseInt(dd)}</div><div class="search-info"><div class="search-ttl">${esc(t.title||'（タイトルなし）')}</div><div class="search-sub">${esc(cat?cat.name:'')}${esc(pm?' · '+pm.name:'')}${esc(t.memo?' · '+t.memo:'')}${esc((t.tags&&t.tags.length)?' · '+t.tags.map(g=>'#'+g).join(' '):'')}</div></div><div class="search-amt ${t.type}">${t.type==='expense'?'- ':'+ '}¥${fmt(t.amount)}</div>`;
       item.appendChild(rest);
       item.addEventListener('click',(e)=>{if(e.target.tagName==='INPUT')return;S.ui.selectedDate=t.date;S.ui.currentMonth=t.date.slice(0,7);saveS();switchTab('calendar');});
       resWrap.appendChild(item);
     });
   }
-  inp.oninput=()=>{searchQ=inp.value;draw();};
+  inp.oninput=()=>{searchQ=inp.value;selectedIds.clear();draw();};
   draw();
 }
 
@@ -1146,7 +1162,7 @@ function anaSearch(el){
 function renderSet(){
   const ym=S.ui.currentMonth,bdg=(S.settings.monthlyBudget||{})[ym];
   document.getElementById('bdg-disp').textContent=bdg?`¥${fmt(bdg)}`:'未設定';
-  renderFcList();renderPmList();renderCardList();renderCatList();renderTmplSetList();renderBackupStatus();
+  renderFcList();renderPmList();renderCardList();renderCatList();renderTmplSetList();renderBackupStatus();updSyncStatus();
 }
 function daysSince(iso){
   if(!iso)return Infinity;
@@ -1164,7 +1180,7 @@ function renderBackupStatus(){
 function makeSetItem(name,sub,buttons){
   const item=document.createElement('div');item.className='set-item';
   const info=document.createElement('div');info.className='set-info';
-  info.innerHTML=`<div class="set-name">${name}</div>${sub?`<div class="set-sub">${sub}</div>`:''}`;
+  info.innerHTML=`<div class="set-name">${esc(name)}</div>${sub?`<div class="set-sub">${esc(sub)}</div>`:''}`;
   const acts=document.createElement('div');acts.className='set-acts';
   buttons.forEach(([lbl,cls,fn])=>{const b=document.createElement('button');b.className='btn-sm'+cls;b.textContent=lbl;b.onclick=fn;acts.appendChild(b);});
   item.appendChild(info);item.appendChild(acts);return item;
@@ -1173,7 +1189,7 @@ function makeSortableItem(id,name,sub,buttons){
   const item=document.createElement('div');item.className='set-item sortable-item';item.dataset.id=id;
   item.innerHTML=`<span class="drag-handle">⠿</span>`;
   const info=document.createElement('div');info.className='set-info';
-  info.innerHTML=`<div class="set-name">${name}</div>${sub?`<div class="set-sub">${sub}</div>`:''}`;
+  info.innerHTML=`<div class="set-name">${esc(name)}</div>${sub?`<div class="set-sub">${esc(sub)}</div>`:''}`;
   const acts=document.createElement('div');acts.className='set-acts';
   buttons.forEach(([lbl,cls,fn])=>{const b=document.createElement('button');b.className='btn-sm'+cls;b.textContent=lbl;b.onclick=fn;acts.appendChild(b);});
   item.appendChild(info);item.appendChild(acts);return item;
@@ -1220,7 +1236,7 @@ function renderFcList(){
     if(fcArchivedOpen)ended.forEach(fc=>{
       el.appendChild(makeSetItem(fc.title,fcSub(fc),[
         ['編集','',()=>openFcModal(fc)],
-        ['再開','',()=>{S.fixedCosts=S.fixedCosts.map(f=>f.id===fc.id?{...f,endDate:null}:f);saveS();toast('再開しました');renderSet();renderCal();}]
+        ['再開','',()=>{S.fixedCosts.push({...fc,id:uid(),startDate:td(),endDate:null});saveS();toast('今日から再開しました');renderSet();renderCal();}]
       ]));
     });
   }
@@ -1355,7 +1371,7 @@ function saveFc(){
   else if(rt==='weekly'){rule.daysOfWeek=[];document.querySelectorAll('#fc-rule-det input[data-wd]:checked').forEach(cb=>rule.daysOfWeek.push(parseInt(cb.dataset.wd)));}
   else{rule.month=parseInt(document.getElementById('fc-month').value)||1;rule.day=parseInt(document.getElementById('fc-day').value)||1;}
   const fc={id:editFcId||uid(),title,amount,type:fcType,categoryId:document.getElementById('fc-cat').value,paymentMethodId:document.getElementById('fc-pm').value,rule,startDate:document.getElementById('fc-start').value,endDate:document.getElementById('fc-end').value||null};
-  if(editFcId)S.fixedCosts=S.fixedCosts.map(f=>f.id===editFcId?fc:f);else S.fixedCosts=[...S.fixedCosts,fc];
+  if(editFcId){const old=S.fixedCosts.find(f=>f.id===editFcId);if(old&&old.startDate<td()&&(!old.endDate||old.endDate>td())&&window.confirm('過去の固定費はそのまま残し、変更を今日以降に適用しますか？\nキャンセルすると保存を中止します。')){if(S.transactions.some(t=>t.fixedCostId===old.id&&t.date>=td()))return toast('今日以降に個別変更済みの固定費があります。先に確認してください');const end=fc.endDate;if(end&&end<=td())return toast('終了日は今日より後にしてください');const next={...fc,id:uid(),startDate:fc.startDate>td()?fc.startDate:td()};S.fixedCosts=S.fixedCosts.map(f=>f.id===old.id?{...old,endDate:td()}:f);S.fixedCosts.push(next);}else if(old&&old.startDate<td()&&(!old.endDate||old.endDate>td()))return;else if(old&&old.endDate&&old.endDate<=td()&&!window.confirm('終了済みの固定費です。過去の集計が変わる可能性があります。編集しますか？'))return;else S.fixedCosts=S.fixedCosts.map(f=>f.id===editFcId?fc:f);}else S.fixedCosts=[...S.fixedCosts,fc];
   saveS();closeModal('modal-fc');toast('保存しました');renderSet();renderCal();
 }
 
@@ -1375,12 +1391,14 @@ function openCardModal(card){
   fillSel('card-pm-sel',S.paymentMethods,card?card.paymentMethodId:null);
   document.getElementById('card-close').value=card?card.closingDay:15;
   document.getElementById('card-pay').value=card?card.paymentDay:27;
+  $('card-offset').value=card?(card.payOffset??(card.closingDay>card.paymentDay?1:0)):1;
   openModal('modal-card');
 }
 function saveCard(){
   const pmId=document.getElementById('card-pm-sel').value;if(!pmId){toast('支払い方法を選択してください');return;}
   const existing=S.cards.find(c=>c.paymentMethodId===pmId);
-  const card={paymentMethodId:pmId,closingDay:parseInt(document.getElementById('card-close').value),paymentDay:parseInt(document.getElementById('card-pay').value),archived:existing?!!existing.archived:false};
+  const card={paymentMethodId:pmId,closingDay:parseInt(document.getElementById('card-close').value),paymentDay:parseInt(document.getElementById('card-pay').value),archived:existing?!!existing.archived:false,payOffset:Number($('card-offset').value)};
+  if(![card.closingDay,card.paymentDay].every(n=>Number.isInteger(n)&&n>=1&&n<=31))return toast('締め日・支払日は1〜31日');
   S.cards=[...S.cards.filter(c=>c.paymentMethodId!==pmId),card];
   saveS();closeModal('modal-card');toast('保存しました');renderSet();renderCal();
 }
@@ -1423,7 +1441,7 @@ async function exportBkup(){
   toast('エクスポートしました');
 }
 function csvEscape(v){
-  const s=String(v??'');
+  const raw=String(v??'');const s=typeof v==='string'&&/^[=+\-@\t\r]/.test(raw)?"'"+raw:raw;
   if(/[",\r\n]/.test(s))return'"'+s.replace(/"/g,'""')+'"';
   return s;
 }
@@ -1431,10 +1449,10 @@ async function exportYearCsv(){
   const y=S.ui.currentMonth.slice(0,4);
   let all=[];for(let m=1;m<=12;m++)all=all.concat(txsMonth(`${y}-${z(m)}`));
   all.sort((a,b)=>a.date<b.date?-1:1);
-  const rows=[['日付','種別','タイトル','ジャンル','支払い方法','金額','メモ','タグ']];
+  const rows=[['日付','種別','タイトル','ジャンル','支払い方法','自己負担額・収入額','メモ','タグ','元の決済額','立替額','返金額','回収額']];
   all.forEach(t=>{
     const cat=S.categories.find(c=>c.id===t.categoryId),pm=S.paymentMethods.find(p=>p.id===t.paymentMethodId);
-    rows.push([t.date,t.type==='expense'?'支出':'収入',t.title||'',cat?cat.name:'',pm?pm.name:'',t.amount,t.memo||'',(t.tags||[]).join(' ')]);
+    rows.push([t.date,t.type==='expense'?'支出':'収入',t.title||'',cat?cat.name:'',pm?pm.name:'',t.amount,t.memo||'',(t.tags||[]).join(' '),t.grossAmount??t.amount,t.advanceAmount||0,adjSum(t.id,'refund'),adjSum(t.id,'recovery')]);
   });
   const csv=rows.map(r=>r.map(csvEscape).join(',')).join('\r\n');
   const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'});
@@ -1444,7 +1462,7 @@ async function exportYearCsv(){
 function importBkup(input){
   const file=input.files[0];if(!file)return;
   const reader=new FileReader();
-  reader.onload=e=>{try{const bk=JSON.parse(e.target.result);if(!bk.version||!bk.data)throw new Error();if(bk.version!==VER){toast('バージョン不一致');return;}S=bk.data;saveS();toast('インポートしました');renderAll();}catch(err){toast('インポートに失敗しました');}};
+  reader.onload=e=>{try{const bk=JSON.parse(e.target.result);if(!bk.version||!bk.data)throw new Error();if(bk.version!==VER){toast('バージョン不一致');return;}const incoming=migrateState(bk.data);if(!window.confirm('現在の端末データを置き換えます。続行しますか？'))return;localStorage.setItem(SKEY+'_before_restore',JSON.stringify(S));for(const [id,d] of Object.entries(S.mailDecisions)){if(!incoming.mailDecisions[id]||d.status==='deleted'||d.status==='ignored')incoming.mailDecisions[id]=d;}incoming.deletedIds={...S.deletedIds,...incoming.deletedIds};incoming.deletedFingerprints=[...S.deletedFingerprints,...incoming.deletedFingerprints];for(const id of Object.keys(incoming.mailDecisions))delete incoming.mailPending[id];S=incoming;saveS();toast('インポートしました');renderAll();}catch(err){toast('インポートに失敗しました');}};
   reader.readAsText(file);input.value='';
 }
 
@@ -1457,7 +1475,7 @@ function importLegacy(input){
       const raw=JSON.parse(e.target.result);
       const entries=Array.isArray(raw)?raw:(raw.entries||raw.data||[]);
       if(!entries.length)throw new Error('データが空です');
-      const catMap={},pmMap={};
+      const catMap=Object.create(null),pmMap=Object.create(null);
       entries.forEach(e=>{
         const g=e.genre||'';const m=e.method||'';
         if(g&&!catMap[g])catMap[g]=uid();
@@ -1494,7 +1512,7 @@ function importLegacy(input){
         });
       });
       const existingIds=new Set(S.transactions.map(t=>t.id));
-      const merged=[...S.transactions,...newTxs.filter(t=>!existingIds.has(t.id))];
+      const merged=[...S.transactions,...newTxs.filter(t=>{if(existingIds.has(t.id)||S.deletedIds[t.id])return false;existingIds.add(t.id);return true;})];
       S.categories=newCats;
       S.paymentMethods=newPms;
       S.transactions=merged;
@@ -1508,68 +1526,163 @@ function importLegacy(input){
   reader.readAsText(file);input.value='';
 }
 
-// ===== メール自動取込 =====
-const SYNC_LS='kb_sync_v1';
-function syncCfg(){try{return JSON.parse(localStorage.getItem(SYNC_LS))||{}}catch(e){return{}}}
-function saveSyncPass(){
-  const v=document.getElementById('sync-pass').value.trim();
-  if(!v){toast('パスフレーズを入力してください');return;}
-  localStorage.setItem(SYNC_LS,JSON.stringify({pass:v}));
-  document.getElementById('sync-pass').value='';
-  toast('パスフレーズを保存しました');
-  updSyncStatus();
-  syncNow(true);
+// ===== V3: local-first, Google Sheets snapshots and mail review =====
+const TEST_MODE=location.pathname.endsWith('/index-v3-test.html');
+const CLOUD_SHEET=TEST_MODE?'家計簿同期テストV3':'家計簿同期V3';
+const CLIENT_ID='659382558713-tik6sva2rnc8qc7oflod9feo2r9ljs3i.apps.googleusercontent.com';
+const SHEET_ID='11-PI2reHKUAkpPaOs5TASbFfpYTrn4gotTVfDRyTB5Y';
+const API='https://sheets.googleapis.com/v4/spreadsheets/'+SHEET_ID;
+const SCOPE='https://www.googleapis.com/auth/spreadsheets';
+const META_KEY=SKEY+'_cloud_meta';
+const $=id=>document.getElementById(id);
+const copyObj=o=>JSON.parse(JSON.stringify(o));
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function validState(s){return !!s&&s.version===VER&&['transactions','fixedCosts','categories','paymentMethods','cards','templates'].every(k=>Array.isArray(s[k]))&&s.transactions.every(t=>t&&typeof t.id==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(t.date)&&['expense','income'].includes(t.type)&&Number.isSafeInteger(t.amount)&&t.amount>=0&&(!t.tags||Array.isArray(t.tags)&&t.tags.every(x=>typeof x==='string')))&&s.fixedCosts.every(f=>f&&typeof f.id==='string'&&f.rule&&['monthly','weekly','yearly'].includes(f.rule.type)&&Number.isSafeInteger(f.amount)&&f.amount>=0)&&['categories','paymentMethods'].every(k=>s[k].every(x=>x&&typeof x.id==='string'&&typeof x.name==='string'))&&s.cards.every(c=>c&&Number.isInteger(c.closingDay)&&c.closingDay>=1&&c.closingDay<=31&&Number.isInteger(c.paymentDay)&&c.paymentDay>=1&&c.paymentDay<=31)&&s.settings&&s.ui;}
+function migrateState(s){if(!validState(s))throw Error('保存形式が不正です');s.mailDecisions=s.mailDecisions||{};s.mailPending=s.mailPending||{};s.learning=s.learning||{};s.adjustments=s.adjustments||[];s.statements=s.statements||{};s.deletedIds=s.deletedIds||{};s.deletedFingerprints=s.deletedFingerprints||[];s.settings.historyCutoff=s.settings.historyCutoff||td();return s;}
+function normTitle(v){return String(v||'').normalize('NFKC').toLowerCase().replace(/\s+/g,'').replace(/\((買物|ショッピング)\)$/,'');}
+function genericTitle(v){return /paypay|ペイペイ|amazon|アマゾン|^コンビニ$|^スーパー$|^不明$/.test(normTitle(v));}
+function learnedCat(title,type='expense'){
+ const key=type+'|'+normTitle(title);if(genericTitle(title)||!normTitle(title))return '';
+ const explicit=S.learning[key];if(explicit&&activeCategories().some(c=>c.id===explicit))return explicit;
+ const ids=new Set(S.transactions.filter(t=>t.type===type&&normTitle(t.title)===normTitle(title)&&t.categoryId).map(t=>t.categoryId));
+ const id=ids.size===1?[...ids][0]:'';return activeCategories().some(c=>c.id===id)?id:'';
 }
-function updSyncStatus(){
-  const el=document.getElementById('sync-status');if(!el)return;
-  const c=syncCfg();
-  el.textContent=c.pass?(c.lastSync?('有効（最終取込: '+c.lastSync+'）'):'有効'):'未設定（パスフレーズを保存してください）';
-}
-function b64ToBytes(s){const bin=atob(s);const b=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);return b;}
-async function syncDecrypt(pass,pkg){
-  const enc=new TextEncoder();
-  const km=await crypto.subtle.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey']);
-  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64ToBytes(pkg.salt),iterations:150000,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);
-  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64ToBytes(pkg.iv)},key,b64ToBytes(pkg.data));
-  return JSON.parse(new TextDecoder().decode(pt));
-}
-function mergeEntries(entries){
-  const catMap={},pmMap={};
-  entries.forEach(e=>{const g=e.genre||'';const m=e.method||'';if(g&&!catMap[g])catMap[g]=uid();if(m&&!pmMap[m])pmMap[m]=uid();});
-  const newCats=[...S.categories];const newPms=[...S.paymentMethods];
-  Object.entries(catMap).forEach(([name,id])=>{const f=newCats.find(c=>c.name===name);if(f)catMap[name]=f.id;else newCats.push({id,name});});
-  Object.entries(pmMap).forEach(([name,id])=>{const f=newPms.find(p=>p.name===name);if(f)pmMap[name]=f.id;else newPms.push({id,name});});
-  const existingIds=new Set(S.transactions.map(t=>t.id));
-  let added=0;
-  entries.forEach(e=>{
-    if(!e.date||!e.amount)return;
-    const amt=Number(e.amount);const absAmt=Math.abs(amt);if(absAmt===0)return;
-    const id=String(e.id||uid());
-    if(existingIds.has(id))return;
-    S.transactions.push({id,date:e.date,type:amt<0?'expense':'income',amount:absAmt,categoryId:catMap[e.genre||'']||'',paymentMethodId:pmMap[e.method||'']||'',title:e.title||'',memo:e.memo||'',isOverride:false,fixedCostId:null});
-    existingIds.add(id);added++;
-  });
-  S.categories=newCats;S.paymentMethods=newPms;
-  return added;
-}
-async function syncNow(manual){
-  const c=syncCfg();
-  if(!c.pass){if(manual)toast('先にパスフレーズを保存してください');updSyncStatus();return;}
-  try{
-    const res=await fetch('imports.enc.json',{cache:'no-store'});
-    if(!res.ok){if(manual)toast('取込データがまだありません');updSyncStatus();return;}
-    const pkg=await res.json();
-    const entries=await syncDecrypt(c.pass,pkg);
-    const added=mergeEntries(entries);
-    if(added>0){saveS();renderAll();toast('メールから '+added+' 件取り込みました');}
-    else if(manual)toast('新しい利用はありませんでした');
-    c.lastSync=new Date().toLocaleString('ja-JP');
-    localStorage.setItem(SYNC_LS,JSON.stringify(c));
-  }catch(err){
-    if(manual)toast('自動取込に失敗しました（パスフレーズ違いの可能性）');
+function learnTx(t){if(t&&t.categoryId&&!genericTitle(t.title)&&normTitle(t.title))S.learning[t.type+'|'+normTitle(t.merchant||t.title)]=t.categoryId;}
+function autoCat(prefix,type){const field=$(prefix+'-cat'),title=$(prefix+'-title');if(!field||!title||field.value)return;const id=learnedCat(title.value,type);if(id)field.value=id;}
+function grossRows(ym){const reg=S.transactions.filter(t=>t.date.startsWith(ym)&&!(t.isOverride&&t.amount===0)),ovr=ovrSet();return [...reg,...genFcTxs(ym).filter(f=>!ovr.has(`${f.fixedCostId}_${f.date}`))];}
+function adjSum(id,kind){return S.adjustments.filter(a=>a.txId===id&&a.kind===kind).reduce((n,a)=>n+a.amount,0);}
+function netAmount(t){return t.type==='expense'?Math.max(0,t.amount-(t.advanceAmount||0)-adjSum(t.id,'refund')):t.amount;}
+function projected(t){return {...t,grossAmount:t.amount,amount:netAmount(t)};}
+function removeTxs(ids){const set=new Set(ids);for(const t of S.transactions.filter(t=>set.has(t.id))){S.deletedIds[t.id]=true;S.deletedFingerprints.push({date:t.date,amount:t.amount,title:t.title,paymentMethodId:t.paymentMethodId});if(t.mailId)S.mailDecisions[t.mailId]={status:'deleted'};for(const [id,d] of Object.entries(S.mailDecisions))if((d.txIds||[]).includes(t.id))S.mailDecisions[id]={status:'deleted'};if(t.isOverride){/* keep suppression for this fixed-cost occurrence */ t.amount=0;t.tags=[];set.delete(t.id);}}
+ S.transactions=S.transactions.filter(t=>!set.has(t.id));S.adjustments=S.adjustments.filter(a=>!set.has(a.txId));}
+function deleteAllowed(ids){return !S.adjustments.some(a=>ids.includes(a.txId));}
+function preventDuplicate(t){if(t.type!=='expense')return true;const hits=grossRows(t.date.slice(0,7)).filter(x=>x.id!==t.id&&x.type==='expense'&&x.date===t.date&&x.amount===t.amount);if(!hits.length)return true;return window.confirm('同日・同額の取引（固定費を含む）が '+hits.length+' 件あります。別の取引として登録しますか？\nキャンセルすると登録しません。');}
+function addAdjustmentUI(id){const t=S.transactions.find(x=>x.id===id);if(!t||t.type!=='expense'||t.isOverride&&t.amount===0)return;const el=$('adj-body');el.replaceChildren();
+ const p=document.createElement('p');p.textContent=t.title+' / 決済 ¥'+fmt(t.amount)+' / 自己負担 ¥'+fmt(netAmount(t));el.append(p);
+ const adv=Number(t.advanceAmount||0), rec=adjSum(id,'recovery'), ref=adjSum(id,'refund');const summary=document.createElement('p');summary.textContent='立替 ¥'+fmt(adv)+' ・未回収 ¥'+fmt(adv-rec)+' ・返金 ¥'+fmt(ref);el.append(summary);
+ const field=(label,type,val)=>{const wrap=document.createElement('div');wrap.className='fgrp';const l=document.createElement('label');l.className='flbl';l.textContent=label;const inp=document.createElement('input');inp.className='fctl';inp.type=type;inp.value=val;wrap.append(l,inp);el.append(wrap);return inp;};
+ const btn=(name,fn)=>{const b=document.createElement('button');b.className='btn-add-set';b.style.marginBottom='8px';b.textContent=name;b.onclick=fn;el.append(b);};
+ const a=field('立替額（合計）','number',adv);btn('立替額を保存',()=>{const n=Number(a.value);if(!Number.isSafeInteger(n)||n<rec||n+ref>t.amount||n<0)return toast('立替額が範囲外です');t.advanceAmount=n;saveS();renderCal();addAdjustmentUI(id);});
+ const date=field('精算・返金日','date',td()),amt=field('金額','number','');const pm=document.createElement('select');pm.className='fctl';fillSelEl(pm,activePaymentMethods());pm.value=t.paymentMethodId;el.append(pm);const note=document.createElement('p');note.textContent='返金の入金先（カード返金の場合は元のカードを選択）';el.append(note);
+ const add=kind=>{const n=Number(amt.value);if(!/^\d{4}-\d{2}-\d{2}$/.test(date.value)||date.value<t.date||!Number.isSafeInteger(n)||n<=0||!pm.value||n>(kind==='recovery'?adv-rec:t.amount-adv-ref))return toast('日付・金額・入金先を確認してください');S.adjustments.push({id:uid(),txId:id,kind,date:date.value,amount:n,paymentMethodId:pm.value});saveS();renderCal();addAdjustmentUI(id);};
+ btn('立替金を回収',()=>add('recovery'));btn('返品・返金を記録',()=>add('refund'));
+ for(const x of S.adjustments.filter(a=>a.txId===id)){const row=document.createElement('div');row.className='set-item';const l=document.createElement('div');l.className='set-info';l.textContent=x.date+' '+(x.kind==='refund'?'返金':'回収')+' ¥'+fmt(x.amount);const b=document.createElement('button');b.className='btn-sm del';b.textContent='取消';b.onclick=()=>{if(!window.confirm('この精算記録を取り消しますか？'))return;S.adjustments=S.adjustments.filter(a=>a.id!==x.id);saveS();renderCal();addAdjustmentUI(id);};row.append(l,b);el.append(row);}openModal('modal-adj');}
+function olivePm(){return activePaymentMethods().find(p=>normTitle(p.name)==='olive')||activePaymentMethods().find(p=>/^olive[ゴー]/.test(normTitle(p.name)));}
+function mailCandidates(m){const rows=grossRows(m.date.slice(0,7)).filter(t=>t.date===m.date&&t.type==='expense');const p=olivePm();const ids=new Set();const out=[];for(const t of rows){if(t.amount===m.amount||(p&&t.paymentMethodId===p.id&&normTitle(t.title)===normTitle(m.title))){out.push({ids:[t.id],title:t.title,amount:t.amount,fixed:!!t.isFixed,paymentMethodId:t.paymentMethodId});ids.add(t.id);}}
+ const groups=new Map();for(const t of rows.filter(t=>!t.isFixed)){const k=t.splitGroup||[t.title,t.paymentMethodId].join('|');if(!groups.has(k))groups.set(k,[]);groups.get(k).push(t);}for(const g of groups.values())if(g.length>1&&g.reduce((n,t)=>n+t.amount,0)===m.amount)out.push({ids:g.map(t=>t.id),title:g[0].title+'（分割 '+g.length+'件）',amount:m.amount,fixed:false,paymentMethodId:g[0].paymentMethodId});return out;}
+function decodeMailRows(rows){const head=rows[0]||[];const keys=['メールID','利用日','利用時刻','利用先','金額','支払方法','状態','受信日時','備考'];if(!keys.every((k,i)=>head[i]===k))throw Error('メール取込シートの見出しが異なります');return rows.slice(1).filter(r=>/^gmail:[\w-]+$/.test(String(r[0]))).map(r=>({id:String(r[0]),date:String(r[1]||'').replace(/\//g,'-'),time:String(r[2]||''),title:String(r[3]||''),amount:Number(String(r[4]||'').replace(/,/g,'')),status:String(r[6]||''),note:String(r[8]||'')}));}
+function validMail(m){return m.status==='仮取込'&&/^\d{4}-\d{2}-\d{2}$/.test(m.date)&&!isNaN(Date.parse(m.date))&&new Date(m.date+'T00:00:00Z').toISOString().slice(0,10)===m.date&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(m.time)&&m.title&&Number.isSafeInteger(m.amount)&&m.amount>0;}
+function newMailTx(m){const p=olivePm();if(!p)throw Error('支払い方法にOliveを登録してください');const id='mail:'+m.id;if(S.deletedIds[id]||S.transactions.some(t=>t.id===id))throw Error('既に処理済みです');S.transactions.push({id,date:m.date,time:m.time,type:'expense',amount:m.amount,categoryId:learnedCat(m.title),paymentMethodId:p.id,title:m.title,merchant:m.title,memo:'',tags:[],isOverride:false,fixedCostId:null,mailId:m.id,source:'mail'});S.mailDecisions[m.id]={status:'added',txIds:[id]};delete S.mailPending[m.id];}
+function absorbMail(rows){let added=0;for(const m of decodeMailRows(rows)){if(S.mailDecisions[m.id])continue;if(S.mailPending[m.id])continue;if(!validMail(m)||!olivePm()||m.date<=S.settings.historyCutoff||mailCandidates(m).length||S.deletedFingerprints.some(t=>t.date===m.date&&t.amount===m.amount)){S.mailPending[m.id]=m;continue;}newMailTx(m);added++;}return added;}
+function resolveMail(m,action,c){if(S.mailDecisions[m.id])return;if(action==='skip'){S.mailDecisions[m.id]={status:'ignored'};}else if(action==='new'){if(!validMail(m))return;if(!olivePm()){alert('支払い方法にOliveを登録してください');return;}try{newMailTx(m);}catch(e){alert(e.message);return;}}else if(action==='link'){if(!validMail(m)||!c)return;const p=olivePm();if(!p)return toast('Oliveの支払い方法を設定してください');if(c.amount!==m.amount)return toast('金額が異なるため、新規登録か明細修正後に照合してください');const rows=grossRows(m.date.slice(0,7)).filter(t=>c.ids.includes(t.id));if(rows.length!==c.ids.length||rows.some(t=>t.mailId||Object.values(S.mailDecisions).some(d=>(d.txIds||[]).includes(t.id))))return toast('既に他の通知と紐づいています');const ids=[];for(const t of rows){if(t.isFixed){const id=uid();S.transactions.push({...t,id,isFixed:false,isOverride:true,source:'mail',mailId:m.id,merchant:m.title,time:m.time,paymentMethodId:p.id});ids.push(id);}else{const x=S.transactions.find(a=>a.id===t.id);x.mailId=m.id;x.merchant=m.title;x.time=m.time;x.paymentMethodId=p.id;learnTx(x);ids.push(x.id);}}S.mailDecisions[m.id]={status:'linked',txIds:ids};}delete S.mailPending[m.id];saveS();renderCal();renderMailReview();}
+function renderMailReview(){const el=$('mail-review-body');el.replaceChildren();const entries=Object.values(S.mailPending).sort((a,b)=>String(b.date).localeCompare(String(a.date)));const summary=document.createElement('p');summary.textContent=entries.length+'件の確認待ち（過去分・重複候補・解析不能）';el.append(summary);const safe=entries.filter(m=>validMail(m)&&olivePm()&&!mailCandidates(m).length&&!S.deletedFingerprints.some(t=>t.date===m.date&&t.amount===m.amount));if(safe.length){const b=document.createElement('button');b.className='btn-add-set';b.textContent='照合候補のない '+safe.length+'件を一括追加';b.onclick=()=>{if(!window.confirm('同日・同額などの候補がない通知を追加します。過去の記録漏れとして扱ってよいですか？'))return;let n=0;for(const m of safe){if(S.mailDecisions[m.id]||mailCandidates(m).length)continue;newMailTx(m);n++;}saveS();renderCal();renderMailReview();toast(n+'件追加しました');};el.append(b);}for(const m of entries.slice(0,100)){const box=document.createElement('div');box.className='set-item';box.style.display='block';const t=document.createElement('div');t.className='set-name';t.textContent=validMail(m)?m.date+' '+m.time+' '+m.title+' ¥'+fmt(m.amount):'解析要確認：'+m.note;box.append(t);const btn=(label,action)=>{const b=document.createElement('button');b.className='btn-sm';b.style.margin='5px 5px 0 0';b.textContent=label;b.onclick=action;box.append(b);};if(validMail(m)){for(const c of mailCandidates(m).slice(0,12)){if(c.amount!==m.amount)continue;btn('既存と照合：'+c.title+' ¥'+fmt(c.amount),()=>{if(window.confirm('既存明細をOlive利用通知に紐づけますか？ 支払い方法はOliveに統一します。'))resolveMail(m,'link',c);});}btn('別の支出として追加',()=>{if(window.confirm('新規支出として追加しますか？'))resolveMail(m,'new');});}btn('取り込まない',()=>{if(window.confirm('以後このメールを取り込まないようにしますか？'))resolveMail(m,'skip');});el.append(box);}if(entries.length>100){const p=document.createElement('p');p.textContent='先頭100件を表示。処理すると次の候補が表示されます。';el.append(p);}updSyncStatus();}
+function openMailReview(){renderMailReview();openModal('modal-mail-review');}
+let token='',tokenUntil=0,cloudBusy=false,syncTimer=0,cloudStatus='Google未接続',lastData='',meta={};
+function payloadOf(state){const v=copyObj(state);delete v.ui;delete v.settings.lastBackupAt;return JSON.stringify(v);}
+function payload(){return payloadOf(S);}
+// A local change detector, not an authentication/security hash.
+function fingerprint(str){let a=2166136261,b=5381;for(let i=0;i<str.length;i++){const n=str.charCodeAt(i);a=Math.imul(a^n,16777619);b=Math.imul(b,33)^n;}return str.length+':'+(a>>>0)+':'+(b>>>0);}
+function stableStr(v){if(v===null||typeof v!=='object')return JSON.stringify(v);if(Array.isArray(v))return '['+v.map(stableStr).join(',')+']';return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stableStr(v[k])).join(',')+'}';}
+function txDigests(st){const m={};for(const t of st.transactions||[])m[t.id]=fingerprint(stableStr(t));return m;}
+function restOf(st){const v=copyObj(st);delete v.transactions;delete v.mailDecisions;delete v.mailPending;delete v.deletedIds;delete v.deletedFingerprints;delete v.ui;if(v.settings)delete v.settings.lastBackupAt;return v;}
+function restDigest(st){return fingerprint(stableStr(restOf(st)));}
+function deletionsProven(remote){if(!meta.baseTx)return false;const rTx=new Set((remote.transactions||[]).map(t=>t.id));for(const id of Object.keys(meta.baseTx)){if(!rTx.has(id)&&!(remote.deletedIds&&remote.deletedIds[id]))return false;}return true;}
+function baseKnown(rows){if(!meta.baseTx||!meta.baseRest||meta.baseTxDigest!==fingerprint(stableStr(meta.baseTx)))return false;if(rows&&!rows.some(r=>r[0]===meta.base))return false;return true;}
+function setBase(id,str){const m={base:id,savedDigest:fingerprint(str),dirty:payload()!==str};try{const st=JSON.parse(str);m.baseTx=txDigests(st);m.baseTxDigest=fingerprint(stableStr(m.baseTx));m.baseRest=restDigest(st);}catch(e){}meta=m;metaSave();}
+function checkDirty(){if(meta.savedDigest&&fingerprint(payload())!==meta.savedDigest)meta.dirty=true;}
+function hasLocalContent(){return !isBlankState()||Object.keys(S.mailDecisions).length||Object.keys(S.mailPending).length||Object.keys(S.deletedIds).length||S.adjustments.length||Object.keys(S.statements).length||Object.keys(S.learning).length||S.cards.length||JSON.stringify(S.categories)!==JSON.stringify(defaultS().categories)||JSON.stringify(S.paymentMethods)!==JSON.stringify(defaultS().paymentMethods);}
+function remoteWouldLose(remote){const tx=new Set(remote.transactions.map(t=>t.id));return S.transactions.some(t=>!tx.has(t.id))||Object.keys(S.mailDecisions).some(id=>!remote.mailDecisions[id])||Object.keys(S.deletedIds).some(id=>!remote.deletedIds[id]);}
+function metaSave(){localStorage.setItem(META_KEY,JSON.stringify(meta));}
+function initCloud(){lastLocalRaw=localStorage.getItem(SKEY);try{meta=JSON.parse(localStorage.getItem(META_KEY)||'{}');}catch{meta={};}lastData=payload();checkDirty();metaSave();updSyncStatus();}
+function queueCloud(){if(!S||!lastData)return;const p=payload();if(p===lastData)return;lastData=p;meta.dirty=true;metaSave();clearTimeout(syncTimer);if(token&&Date.now()<tokenUntil)syncTimer=setTimeout(()=>syncNow(false),1800);updSyncStatus();}
+function updSyncStatus(){if($('sync-status'))$('sync-status').textContent=cloudStatus+(meta.dirty?' ・未同期あり':'');if($('mail-pending-count'))$('mail-pending-count').textContent='確認待ち '+Object.keys(S?.mailPending||{}).length+'件';}
+async function api(path='',method='GET',body){if(!token||Date.now()>=tokenUntil)throw Error('Googleへの再接続が必要です');const r=await fetch(API+path,{method,headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});const j=await r.json();if(r.status===401){token='';tokenUntil=0;}if(!r.ok)throw Error('HTTP '+r.status+' '+(j.error?.message||'APIエラー'));return j;}
+function range(sheet,ref){return encodeURIComponent("'"+sheet+"'!"+ref);}
+async function values(sheet,ref){return (await api('/values/'+range(sheet,ref)+'?valueRenderOption=UNFORMATTED_VALUE')).values||[];}
+async function ensureCloud(){const m=await api('?fields=sheets(properties(title,gridProperties))');if(!m.sheets.some(s=>s.properties.title===CLOUD_SHEET)){try{await api(':batchUpdate','POST',{requests:[{addSheet:{properties:{title:CLOUD_SHEET,gridProperties:{rowCount:100,columnCount:100}}}}]});}catch(e){const again=await api('?fields=sheets(properties(title))');if(!again.sheets.some(s=>s.properties.title===CLOUD_SHEET))throw e;}}}
+function graph(rows){const records=rows.filter(r=>r[0]);const ids=new Set(),parentSet=new Set();for(const r of records){if(ids.has(r[0])||r[1]&&!ids.has(r[1]))throw Error('同期履歴に不整合があります');ids.add(r[0]);if(r[1])parentSet.add(r[1]);}return records.filter(r=>!parentSet.has(r[0]));}
+function chunks(s){const out=[];for(let i=0;i<s.length;){let end=Math.min(s.length,i+20000);if(end<s.length&&/[\uD800-\uDBFF]/.test(s[end-1]))end--;out.push(s.slice(i,end));i=end;}return out;}
+async function readRemote(rowIndex,id){const row=(await values(CLOUD_SHEET,'A'+rowIndex+':CV'+rowIndex))[0]||[];if(row[0]!==id||!Number.isInteger(row[3])||row[3]<1||row[3]>96)throw Error('同期データが不正です');const str=row.slice(4,4+row[3]).join('');const s=JSON.parse(str);s.ui=copyObj(S.ui);s.settings.lastBackupAt=S.settings.lastBackupAt;return migrateState(s);}
+async function writeRemote(parent,str){const c=chunks(str);if(c.length>96)throw Error('クラウド保存容量の上限に達しました。JSON出力してください');const id=uid();await api('/values/'+range(CLOUD_SHEET,'A:CV')+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS','POST',{values:[[id,parent||'',new Date().toISOString(),c.length,...c]]});return id;}
+function isBlankState(){return !S.transactions.length&&!S.fixedCosts.length&&!S.templates.length&&!Object.keys(S.settings.monthlyBudget||{}).length;}
+function applyRemote(s,id){assertLocal();const ui=S.ui,old=S;localStorage.setItem(SKEY+'_before_restore',JSON.stringify(S));S=s;S.ui=ui;try{persistLocal();}catch(e){S=old;throw e;}lastData=payload();setBase(id,lastData);renderCal();if(S.ui.activeTab==='settings')renderSet();if(S.ui.activeTab==='analysis')renderAna();}
+function formsOpen(){return !!document.querySelector('.modal-ov.active')||S.ui.activeTab==='input';}
+async function headInfo(){const rows=await values(CLOUD_SHEET,'A:C'),heads=graph(rows);if(heads.length>1)throw Error('複数端末の同期競合。履歴は保持されています。');const head=heads[0]?.[0]||'';return {head,rows,index:rows.findIndex(r=>r[0]===head)+1};}
+async function commitLocal(head){assertLocal();const str=payload();const id=await writeRemote(head,str);const check=await headInfo();if(check.head!==id)throw Error('同期競合。書き込み履歴は保持されています');const verified=await readRemote(check.index,id);if(payloadOf(verified)!==str)throw Error('保存内容の照合に失敗しました');assertLocal();setBase(id,str);if(meta.dirty){clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncNow(false),1800);}}
+function tryMerge(remote){
+ const B=meta.baseTx,L=S,R=remote;
+ const lTx=new Map(L.transactions.map(t=>[t.id,t])),rTx=new Map(R.transactions.map(t=>[t.id,t]));
+ const kept=[],ids=new Set([...Object.keys(B),...lTx.keys(),...rTx.keys()]);
+ for(const id of ids){
+  const inB=Object.prototype.hasOwnProperty.call(B,id),lt=lTx.get(id),rt=rTx.get(id);
+  const dL=lt?fingerprint(stableStr(lt)):null,dR=rt?fingerprint(stableStr(rt)):null,dB=inB?B[id]:null;
+  if(inB&&!rt){
+   if(!R.deletedIds||!R.deletedIds[id])return null;
+   if(lt&&dL!==dB)return null;
+   continue;
   }
-  updSyncStatus();
+  if(inB&&!lt){
+   if(!L.deletedIds||!L.deletedIds[id])return null;
+   if(rt&&dR!==dB)return null;
+   continue;
+  }
+  if(inB&&lt&&rt){
+   if(dL===dB&&dR===dB)kept.push(lt);
+   else if(dL!==dB&&dR===dB)kept.push(lt);
+   else if(dL===dB&&dR!==dB)kept.push(rt);
+   else if(dL===dR)kept.push(lt);
+   else return null;
+   continue;
+  }
+  if(!inB&&lt&&rt){if(dL!==dR)return null;kept.push(lt);continue;}
+  if(!inB&&lt)kept.push(lt);
+  if(!inB&&rt)kept.push(rt);
+ }
+ const rL=restDigest(L),rR=restDigest(R);
+ let restSrc;
+ if(rR===meta.baseRest)restSrc=L;
+ else if(rL===meta.baseRest)restSrc=R;
+ else if(rL===rR)restSrc=L;
+ else return null;
+ const md={};
+ for(const s of [L,R])for(const [id,d] of Object.entries(s.mailDecisions||{})){
+  if(!md[id]){md[id]=d;continue;}
+  if(md[id].status==='deleted'||d.status==='deleted'){md[id]=md[id].status==='deleted'?md[id]:d;continue;}
+  if(stableStr(md[id])!==stableStr(d))return null;
+ }
+ const mp={};
+ for(const s of [L,R])for(const [id,m] of Object.entries(s.mailPending||{})){
+  if(mp[id]&&stableStr(mp[id])!==stableStr(m))return null;
+  mp[id]=m;
+ }
+ for(const id of Object.keys(md))delete mp[id];
+ const del={...(L.deletedIds||{}),...(R.deletedIds||{})};
+ const fpSeen=new Set(),fps=[];
+ for(const f of [...(L.deletedFingerprints||[]),...(R.deletedFingerprints||[])]){const k=stableStr(f);if(!fpSeen.has(k)){fpSeen.add(k);fps.push(f);}}
+ const merged=copyObj(restSrc);
+ merged.transactions=kept;merged.mailDecisions=md;merged.mailPending=mp;merged.deletedIds=del;merged.deletedFingerprints=fps;merged.ui=L.ui;
+ return migrateState(merged);
 }
+async function syncNow(manual){if(cloudBusy){if(manual)toast('同期中です');return;}if(staleTab){if(manual)toast('別タブの更新あり。上書き停止中');return;}if(!token||Date.now()>=tokenUntil){if(token){token='';cloudStatus='Google認証の期限切れ：再接続してください';updSyncStatus();}if(manual)connectGoogle();return;}cloudBusy=true;cloudStatus='同期中';updSyncStatus();try{
+ assertLocal();checkDirty();await ensureCloud();const info=await headInfo(),head=info.head;assertLocal();
+ if(head){const before=payload(),remote=await readRemote(info.index,head);assertLocal();if(before!==payload())throw Error('同期中に端末が変更されました。再同期してください');const rs=payloadOf(remote),ls=payload();
+  if(rs===ls){setBase(head,ls);}
+  else if(!hasLocalContent()&&!meta.base&&!meta.dirty){if(formsOpen())throw Error('入力中のため同期保留');applyRemote(remote,head);}
+  else if(head===meta.base&&meta.savedDigest&&fingerprint(rs)===meta.savedDigest){checkDirty();if(!meta.dirty)throw Error('端末の内容を確認してください');}
+  else if(head!==meta.base&&meta.savedDigest&&!meta.dirty&&fingerprint(ls)===meta.savedDigest&&(!remoteWouldLose(remote)||(baseKnown(info.rows)&&deletionsProven(remote)))){if(formsOpen())throw Error('入力中のため同期保留');applyRemote(remote,head);}
+   else if(head!==meta.base&&baseKnown(info.rows)){const merged=tryMerge(remote);if(!merged)throw Error('端末とクラウドの内容が異なります。自動上書きを停止。取引を確認し、端末優先か復元を選んでください');if(formsOpen())throw Error('入力中のため同期保留');const keepUi=S.ui;S=merged;S.ui=keepUi;persistLocal();lastData=payload();meta.dirty=true;metaSave();}
+  else throw Error('端末とクラウドの内容が異なります。自動上書きを停止。取引を確認し、端末優先か復元を選んでください');
+ }else if(meta.base){throw Error('クラウド履歴が見つかりません。自動上書き停止');}
+ const mail=await values('Oliveメール取込','A:I');assertLocal();const added=absorbMail(mail);saveS();if(!head||meta.dirty)await commitLocal(head);cloudStatus='最終同期 '+new Date().toLocaleString('ja-JP');renderCal();if(S.ui.activeTab==='analysis')renderAna();if(added)toast('メールから '+added+' 件追加');else if(manual)toast('同期しました');
+ }catch(e){cloudStatus='同期保留：'+e.message;if(manual)toast('同期を確認してください');}finally{cloudBusy=false;updSyncStatus();}}
+async function preferLocal(){if(cloudBusy)return toast('同期中です');if(!token||Date.now()>=tokenUntil)return toast('先にGoogle接続してください');cloudBusy=true;try{assertLocal();await ensureCloud();const info=await headInfo(),before=payload();const remote=info.head?await readRemote(info.index,info.head):null;assertLocal();if(before!==payload())throw Error('端末の変更を検出しました');if(remote&&remote.deletedIds){const rTx=new Set(remote.transactions.map(t=>t.id));const resurrect=S.transactions.filter(t=>remote.deletedIds[t.id]&&!rTx.has(t.id));if(resurrect.length)throw Error('クラウドで削除済みの取引が '+resurrect.length+' 件あります。端末優先では復活させません。先に「クラウドから復元」で削除を反映してください');}
+const rcount=remote?remote.transactions.length:0;const localCount=S.transactions.length;if(!window.confirm('端末 '+localCount+' 件 / クラウド '+rcount+' 件。\n端末の全データをクラウドの最新として保存しますか？ クラウドの旧履歴は残ります。\n端末に必要な取引がすべてあることを確認してください。'))return;
+ const check=await headInfo();assertLocal();if(check.head!==info.head||payload()!==before)throw Error('確認中に変更が発生しました。再操作してください');await commitLocal(info.head);cloudStatus='端末データを保存 '+new Date().toLocaleString('ja-JP');toast('端末データを保存しました');
+ }catch(e){cloudStatus='同期保留：'+e.message;toast('保存できませんでした');}finally{cloudBusy=false;updSyncStatus();}}
+function connectGoogle(){if(cloudBusy)return;if(!window.google?.accounts?.oauth2){cloudStatus='Google認証を読み込めません。通信を確認';updSyncStatus();return;}try{const client=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,callback:r=>{if(r.error||!r.access_token||!google.accounts.oauth2.hasGrantedAllScopes(r,SCOPE)){cloudStatus='Google認証が完了していません';updSyncStatus();return;}token=r.access_token;tokenUntil=Date.now()+Math.max(0,Number(r.expires_in||3600)-60)*1000;syncNow(true);},error_callback:e=>{cloudStatus='認証エラー：'+e.type;updSyncStatus();}});client.requestAccessToken({prompt:'select_account'});}catch(e){cloudStatus='認証失敗：'+e.message;updSyncStatus();}}
+async function restoreCloud(){if(cloudBusy||!token)return toast('Googleに接続してください');cloudBusy=true;try{const rows=await values(CLOUD_SHEET,'A:C'),heads=graph(rows);if(!heads.length)throw Error('クラウド保存がありません');const choice=heads.length===1?heads[0]:null;if(!choice)throw Error('複数の履歴が競合しています。手動で履歴の確認が必要です');const remote=await readRemote(rows.findIndex(r=>r[0]===choice[0])+1,choice[0]);if(!window.confirm('クラウドの最新データ（'+remote.transactions.length+'件）に戻しますか？ 現在の端末データは復元前控えとして保存します。'))return;localStorage.setItem(SKEY+'_before_restore',JSON.stringify(S));applyRemote(remote,choice[0]);cloudStatus='クラウドから復元';toast('復元しました');}catch(e){cloudStatus=e.message;}finally{cloudBusy=false;updSyncStatus();}}
+function recoveryDownload(){const raw=localStorage.getItem(SKEY+'_before_restore');if(!raw)return toast('復元前の控えがありません');shareOrDownload(new Blob([JSON.stringify({version:VER,data:JSON.parse(raw)},null,2)],{type:'application/json'}),'kakeibo_before_restore.json','application/json');}
+function renderStatements(el){const wrap=document.createElement('div');wrap.className='set-sec';const h=document.createElement('div');h.className='sec-label';h.textContent='確定請求額の照合（手入力）';wrap.append(h);for(const c of S.cards.filter(c=>!c.archived)){const row=document.createElement('div');row.className='set-item';row.style.display='block';const title=document.createElement('div');title.className='set-name';title.textContent=S.paymentMethods.find(p=>p.id===c.paymentMethodId)?.name||'カード';row.append(title);const date=document.createElement('input');date.type='month';date.className='fctl';date.value=S.ui.currentMonth;row.append(date);const amt=document.createElement('input');amt.type='number';amt.min='0';amt.className='fctl';amt.placeholder='確定請求額';row.append(amt);const p=document.createElement('div');p.className='set-sub';row.append(p);const key=()=>c.paymentMethodId+'|'+date.value;const refresh=()=>{if(!date.value)return;const [y,m]=date.value.split('-').map(Number),pd=date.value+'-'+z(clampDay(y,m,c.paymentDay)),expected=cardAmount(c,pd).total,a=S.statements[key()];amt.value=a===undefined?'':a;p.textContent='予定 ¥'+fmt(expected)+' / 確定 '+(a===undefined?'未入力':'¥'+fmt(a)+' / 差額 ¥'+fmt(a-expected));};date.onchange=refresh;const b=document.createElement('button');b.className='btn-sm';b.textContent='確定額を保存';b.onclick=()=>{const a=Number(amt.value);if(!date.value||amt.value===''||!Number.isSafeInteger(a)||a<0)return toast('確定額を入力');S.statements[key()]=a;saveS();refresh();};row.append(b);refresh();wrap.append(row);}el.append(wrap);}
 
 // TABS
 function switchTab(name){
@@ -1585,6 +1698,10 @@ function renderAll(){renderCal();renderIT();renderAna();renderSet();}
 
 document.addEventListener('DOMContentLoaded',()=>{
   loadS();
+  initCloud();
+  window.addEventListener('storage',e=>{if(e.key===SKEY&&e.newValue!==lastLocalRaw){staleTab=true;cloudStatus='別タブで変更あり：再読み込みしてください';updSyncStatus();}});
+  if(TEST_MODE)$('test-label').textContent='V3.1 同期保護テスト版';
+  for(const p of ['it','mt']){$(p+'-title').addEventListener('change',()=>autoCat(p,p==='it'?itType:mtType));$(p+'-title').addEventListener('blur',()=>autoCat(p,p==='it'?itType:mtType));}
   document.getElementById('btn-prev').onclick=prevMonth;
   document.getElementById('btn-next').onclick=nextMonth;
   document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>switchTab(t.dataset.tab));
@@ -1597,7 +1714,10 @@ document.addEventListener('DOMContentLoaded',()=>{
   attachTitleSuggest('sp-title','sp-title-sug');
   switchTab(S.ui.activeTab||'calendar');
   updSyncStatus();
-  syncNow(false);
+  setInterval(()=>syncNow(false),60000);
+  window.addEventListener('online',()=>syncNow(false));
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncNow(false);});
+  if(!TEST_MODE&&'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 });
 </script>
 
