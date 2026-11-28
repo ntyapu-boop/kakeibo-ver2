@@ -1582,7 +1582,13 @@ function payloadOf(state){const v=copyObj(state);delete v.ui;delete v.settings.l
 function payload(){return payloadOf(S);}
 // A local change detector, not an authentication/security hash.
 function fingerprint(str){let a=2166136261,b=5381;for(let i=0;i<str.length;i++){const n=str.charCodeAt(i);a=Math.imul(a^n,16777619);b=Math.imul(b,33)^n;}return str.length+':'+(a>>>0)+':'+(b>>>0);}
-function setBase(id,str){meta={base:id,savedDigest:fingerprint(str),dirty:payload()!==str};metaSave();}
+function stableStr(v){if(v===null||typeof v!=='object')return JSON.stringify(v);if(Array.isArray(v))return '['+v.map(stableStr).join(',')+']';return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stableStr(v[k])).join(',')+'}';}
+function txDigests(st){const m={};for(const t of st.transactions||[])m[t.id]=fingerprint(stableStr(t));return m;}
+function restOf(st){const v=copyObj(st);delete v.transactions;delete v.mailDecisions;delete v.mailPending;delete v.deletedIds;delete v.deletedFingerprints;delete v.ui;if(v.settings)delete v.settings.lastBackupAt;return v;}
+function restDigest(st){return fingerprint(stableStr(restOf(st)));}
+function deletionsProven(remote){if(!meta.baseTx)return false;const rTx=new Set((remote.transactions||[]).map(t=>t.id));for(const id of Object.keys(meta.baseTx)){if(!rTx.has(id)&&!(remote.deletedIds&&remote.deletedIds[id]))return false;}return true;}
+function baseKnown(rows){if(!meta.baseTx||!meta.baseRest||meta.baseTxDigest!==fingerprint(stableStr(meta.baseTx)))return false;if(rows&&!rows.some(r=>r[0]===meta.base))return false;return true;}
+function setBase(id,str){const m={base:id,savedDigest:fingerprint(str),dirty:payload()!==str};try{const st=JSON.parse(str);m.baseTx=txDigests(st);m.baseTxDigest=fingerprint(stableStr(m.baseTx));m.baseRest=restDigest(st);}catch(e){}meta=m;metaSave();}
 function checkDirty(){if(meta.savedDigest&&fingerprint(payload())!==meta.savedDigest)meta.dirty=true;}
 function hasLocalContent(){return !isBlankState()||Object.keys(S.mailDecisions).length||Object.keys(S.mailPending).length||Object.keys(S.deletedIds).length||S.adjustments.length||Object.keys(S.statements).length||Object.keys(S.learning).length||S.cards.length||JSON.stringify(S.categories)!==JSON.stringify(defaultS().categories)||JSON.stringify(S.paymentMethods)!==JSON.stringify(defaultS().paymentMethods);}
 function remoteWouldLose(remote){const tx=new Set(remote.transactions.map(t=>t.id));return S.transactions.some(t=>!tx.has(t.id))||Object.keys(S.mailDecisions).some(id=>!remote.mailDecisions[id])||Object.keys(S.deletedIds).some(id=>!remote.deletedIds[id]);}
@@ -1603,18 +1609,74 @@ function applyRemote(s,id){assertLocal();const ui=S.ui,old=S;localStorage.setIte
 function formsOpen(){return !!document.querySelector('.modal-ov.active')||S.ui.activeTab==='input';}
 async function headInfo(){const rows=await values(CLOUD_SHEET,'A:C'),heads=graph(rows);if(heads.length>1)throw Error('複数端末の同期競合。履歴は保持されています。');const head=heads[0]?.[0]||'';return {head,rows,index:rows.findIndex(r=>r[0]===head)+1};}
 async function commitLocal(head){assertLocal();const str=payload();const id=await writeRemote(head,str);const check=await headInfo();if(check.head!==id)throw Error('同期競合。書き込み履歴は保持されています');const verified=await readRemote(check.index,id);if(payloadOf(verified)!==str)throw Error('保存内容の照合に失敗しました');assertLocal();setBase(id,str);if(meta.dirty){clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncNow(false),1800);}}
+function tryMerge(remote){
+ const B=meta.baseTx,L=S,R=remote;
+ const lTx=new Map(L.transactions.map(t=>[t.id,t])),rTx=new Map(R.transactions.map(t=>[t.id,t]));
+ const kept=[],ids=new Set([...Object.keys(B),...lTx.keys(),...rTx.keys()]);
+ for(const id of ids){
+  const inB=Object.prototype.hasOwnProperty.call(B,id),lt=lTx.get(id),rt=rTx.get(id);
+  const dL=lt?fingerprint(stableStr(lt)):null,dR=rt?fingerprint(stableStr(rt)):null,dB=inB?B[id]:null;
+  if(inB&&!rt){
+   if(!R.deletedIds||!R.deletedIds[id])return null;
+   if(lt&&dL!==dB)return null;
+   continue;
+  }
+  if(inB&&!lt){
+   if(!L.deletedIds||!L.deletedIds[id])return null;
+   if(rt&&dR!==dB)return null;
+   continue;
+  }
+  if(inB&&lt&&rt){
+   if(dL===dB&&dR===dB)kept.push(lt);
+   else if(dL!==dB&&dR===dB)kept.push(lt);
+   else if(dL===dB&&dR!==dB)kept.push(rt);
+   else if(dL===dR)kept.push(lt);
+   else return null;
+   continue;
+  }
+  if(!inB&&lt&&rt){if(dL!==dR)return null;kept.push(lt);continue;}
+  if(!inB&&lt)kept.push(lt);
+  if(!inB&&rt)kept.push(rt);
+ }
+ const rL=restDigest(L),rR=restDigest(R);
+ let restSrc;
+ if(rR===meta.baseRest)restSrc=L;
+ else if(rL===meta.baseRest)restSrc=R;
+ else if(rL===rR)restSrc=L;
+ else return null;
+ const md={};
+ for(const s of [L,R])for(const [id,d] of Object.entries(s.mailDecisions||{})){
+  if(!md[id]){md[id]=d;continue;}
+  if(md[id].status==='deleted'||d.status==='deleted'){md[id]=md[id].status==='deleted'?md[id]:d;continue;}
+  if(stableStr(md[id])!==stableStr(d))return null;
+ }
+ const mp={};
+ for(const s of [L,R])for(const [id,m] of Object.entries(s.mailPending||{})){
+  if(mp[id]&&stableStr(mp[id])!==stableStr(m))return null;
+  mp[id]=m;
+ }
+ for(const id of Object.keys(md))delete mp[id];
+ const del={...(L.deletedIds||{}),...(R.deletedIds||{})};
+ const fpSeen=new Set(),fps=[];
+ for(const f of [...(L.deletedFingerprints||[]),...(R.deletedFingerprints||[])]){const k=stableStr(f);if(!fpSeen.has(k)){fpSeen.add(k);fps.push(f);}}
+ const merged=copyObj(restSrc);
+ merged.transactions=kept;merged.mailDecisions=md;merged.mailPending=mp;merged.deletedIds=del;merged.deletedFingerprints=fps;merged.ui=L.ui;
+ return migrateState(merged);
+}
 async function syncNow(manual){if(cloudBusy){if(manual)toast('同期中です');return;}if(staleTab){if(manual)toast('別タブの更新あり。上書き停止中');return;}if(!token||Date.now()>=tokenUntil){if(token){token='';cloudStatus='Google認証の期限切れ：再接続してください';updSyncStatus();}if(manual)connectGoogle();return;}cloudBusy=true;cloudStatus='同期中';updSyncStatus();try{
  assertLocal();checkDirty();await ensureCloud();const info=await headInfo(),head=info.head;assertLocal();
  if(head){const before=payload(),remote=await readRemote(info.index,head);assertLocal();if(before!==payload())throw Error('同期中に端末が変更されました。再同期してください');const rs=payloadOf(remote),ls=payload();
   if(rs===ls){setBase(head,ls);}
   else if(!hasLocalContent()&&!meta.base&&!meta.dirty){if(formsOpen())throw Error('入力中のため同期保留');applyRemote(remote,head);}
   else if(head===meta.base&&meta.savedDigest&&fingerprint(rs)===meta.savedDigest){checkDirty();if(!meta.dirty)throw Error('端末の内容を確認してください');}
-  else if(head!==meta.base&&meta.savedDigest&&!meta.dirty&&fingerprint(ls)===meta.savedDigest&&!remoteWouldLose(remote)){if(formsOpen())throw Error('入力中のため同期保留');applyRemote(remote,head);}
+  else if(head!==meta.base&&meta.savedDigest&&!meta.dirty&&fingerprint(ls)===meta.savedDigest&&(!remoteWouldLose(remote)||(baseKnown(info.rows)&&deletionsProven(remote)))){if(formsOpen())throw Error('入力中のため同期保留');applyRemote(remote,head);}
+   else if(head!==meta.base&&baseKnown(info.rows)){const merged=tryMerge(remote);if(!merged)throw Error('端末とクラウドの内容が異なります。自動上書きを停止。取引を確認し、端末優先か復元を選んでください');if(formsOpen())throw Error('入力中のため同期保留');const keepUi=S.ui;S=merged;S.ui=keepUi;persistLocal();lastData=payload();meta.dirty=true;metaSave();}
   else throw Error('端末とクラウドの内容が異なります。自動上書きを停止。取引を確認し、端末優先か復元を選んでください');
  }else if(meta.base){throw Error('クラウド履歴が見つかりません。自動上書き停止');}
  const mail=await values('Oliveメール取込','A:I');assertLocal();const added=absorbMail(mail);saveS();if(!head||meta.dirty)await commitLocal(head);cloudStatus='最終同期 '+new Date().toLocaleString('ja-JP');renderCal();if(S.ui.activeTab==='analysis')renderAna();if(added)toast('メールから '+added+' 件追加');else if(manual)toast('同期しました');
  }catch(e){cloudStatus='同期保留：'+e.message;if(manual)toast('同期を確認してください');}finally{cloudBusy=false;updSyncStatus();}}
-async function preferLocal(){if(cloudBusy)return toast('同期中です');if(!token||Date.now()>=tokenUntil)return toast('先にGoogle接続してください');cloudBusy=true;try{assertLocal();await ensureCloud();const info=await headInfo(),before=payload();const remote=info.head?await readRemote(info.index,info.head):null;assertLocal();if(before!==payload())throw Error('端末の変更を検出しました');const rcount=remote?remote.transactions.length:0;const localCount=S.transactions.length;if(!window.confirm('端末 '+localCount+' 件 / クラウド '+rcount+' 件。\n端末の全データをクラウドの最新として保存しますか？ クラウドの旧履歴は残ります。\n端末に必要な取引がすべてあることを確認してください。'))return;
+async function preferLocal(){if(cloudBusy)return toast('同期中です');if(!token||Date.now()>=tokenUntil)return toast('先にGoogle接続してください');cloudBusy=true;try{assertLocal();await ensureCloud();const info=await headInfo(),before=payload();const remote=info.head?await readRemote(info.index,info.head):null;assertLocal();if(before!==payload())throw Error('端末の変更を検出しました');if(remote&&remote.deletedIds){const rTx=new Set(remote.transactions.map(t=>t.id));const resurrect=S.transactions.filter(t=>remote.deletedIds[t.id]&&!rTx.has(t.id));if(resurrect.length)throw Error('クラウドで削除済みの取引が '+resurrect.length+' 件あります。端末優先では復活させません。先に「クラウドから復元」で削除を反映してください');}
+const rcount=remote?remote.transactions.length:0;const localCount=S.transactions.length;if(!window.confirm('端末 '+localCount+' 件 / クラウド '+rcount+' 件。\n端末の全データをクラウドの最新として保存しますか？ クラウドの旧履歴は残ります。\n端末に必要な取引がすべてあることを確認してください。'))return;
  const check=await headInfo();assertLocal();if(check.head!==info.head||payload()!==before)throw Error('確認中に変更が発生しました。再操作してください');await commitLocal(info.head);cloudStatus='端末データを保存 '+new Date().toLocaleString('ja-JP');toast('端末データを保存しました');
  }catch(e){cloudStatus='同期保留：'+e.message;toast('保存できませんでした');}finally{cloudBusy=false;updSyncStatus();}}
 function connectGoogle(){if(cloudBusy)return;if(!window.google?.accounts?.oauth2){cloudStatus='Google認証を読み込めません。通信を確認';updSyncStatus();return;}try{const client=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,callback:r=>{if(r.error||!r.access_token||!google.accounts.oauth2.hasGrantedAllScopes(r,SCOPE)){cloudStatus='Google認証が完了していません';updSyncStatus();return;}token=r.access_token;tokenUntil=Date.now()+Math.max(0,Number(r.expires_in||3600)-60)*1000;syncNow(true);},error_callback:e=>{cloudStatus='認証エラー：'+e.type;updSyncStatus();}});client.requestAccessToken({prompt:'select_account'});}catch(e){cloudStatus='認証失敗：'+e.message;updSyncStatus();}}
