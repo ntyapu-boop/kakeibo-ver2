@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>家計簿 Google連携テスト</title>
+<style>body{font:16px/1.65 system-ui,sans-serif;background:#f4f4f0;color:#1a1a16;margin:0;padding:20px}main{max-width:540px;margin:auto;background:#fff;border:1px solid #e0e0d6;border-radius:14px;padding:22px}h1{font-size:21px;color:#4a6cf7;margin:0 0 12px}p{font-size:14px}button{display:block;width:100%;padding:13px;margin:10px 0;border:0;border-radius:8px;background:#4a6cf7;color:white;font:inherit;font-weight:600;cursor:pointer}button.secondary{background:#eef0ff;color:#354fc3}button:disabled{opacity:.45;cursor:default}pre{background:#f8f8f5;border:1px solid #e0e0d6;border-radius:8px;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}small{color:#52524a}</style></head>
+<body><main><h1>家計簿 Google連携テスト</h1><p>家計簿DBに接続できるか確認します。既存の家計簿・Oliveメール取込シートには書き込みません。</p><button id="read" disabled>1. Google認証・読み取りテスト</button><button id="write" class="secondary" disabled>2. 書き込みテスト（新規テストシート）</button><small>2は任意です。Googleの追加許可が必要になることがあります。新しいテスト用シートに確認用の文字を1つ書き込みます。既存シートは変更しません。</small><pre id="status" role="status" aria-live="polite">Google認証ライブラリを読み込み中…</pre><p><small>認証トークンは保存せず、ページを閉じると失われます。シートの共有設定を変更する必要はありません。</small></p></main>
+<script>
+'use strict';
+const CLIENT_ID='659382558713-tik6sva2rnc8qc7oflod9feo2r9ljs3i.apps.googleusercontent.com';
+const SHEET_ID='11-PI2reHKUAkpPaOs5TASbFfpYTrn4gotTVfDRyTB5Y';
+const BASE='https://sheets.googleapis.com/v4/spreadsheets/'+SHEET_ID;
+const READ='https://www.googleapis.com/auth/spreadsheets.readonly';
+const WRITE='https://www.googleapis.com/auth/spreadsheets';
+const $=id=>document.getElementById(id);
+let readOk=false, busy=false;
+function status(s){$('status').textContent=s;}
+function buttons(){ $('read').disabled=busy; $('write').disabled=busy||!readOk; }
+function ready(){status('準備完了。最初のボタンを押してください。');buttons();}
+function failed(){status('Google認証ライブラリを読み込めません。通信状況やブラウザの設定を確認してください。');}
+async function api(token,path='',method='GET',body){
+ const r=await fetch(BASE+path,{method,headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+ const data=await r.json();if(!r.ok)throw new Error('HTTP '+r.status+' '+(data.error?.message||'APIエラー'));return data;
+}
+function run(mode){
+ if(busy)return;busy=true;buttons();status('Google認証を開始しています…');
+ const scope=mode==='read'?READ:WRITE;
+ const finish=()=>{busy=false;buttons();};
+ try {
+  const client=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope,include_granted_scopes:true,callback:async response=>{
+   try{
+    if(response.error||!response.access_token)throw new Error(response.error||'トークンが取得できませんでした');
+    if(!google.accounts.oauth2.hasGrantedAllScopes(response,scope) && !(mode==='read'&&google.accounts.oauth2.hasGrantedAllScopes(response,WRITE)))throw new Error('必要な権限が許可されていません');
+    const token=response.access_token;
+    if(mode==='read'){
+     const meta=await api(token,'?fields=properties(title),sheets(properties(title))');
+     const data=await api(token,'/values/'+encodeURIComponent("'Oliveメール取込'!A:I")+'?majorDimension=ROWS');
+     const rows=data.values||[];const count=rows.slice(1).filter(r=>r[0]).length;
+     readOk=true;status('認証成功\n接続先：'+meta.properties.title+'\nOliveメール取込：'+count+'件\n読み取り成功\n既存データへの変更：なし');
+    }else{
+     const name='接続テスト_'+Date.now();
+     await api(token,':batchUpdate','POST',{requests:[{addSheet:{properties:{title:name,gridProperties:{rowCount:10,columnCount:5}}}}]});
+     try{
+      const range="'"+name+"'!A1";
+      await api(token,'/values/'+encodeURIComponent(range)+'?valueInputOption=RAW','PUT',{range,values:[['家計簿連携テスト成功']]});
+      const check=await api(token,'/values/'+encodeURIComponent(range));
+      if(check.values?.[0]?.[0]!=='家計簿連携テスト成功')throw new Error('書き込んだ内容を確認できませんでした');
+      status('認証成功\n読み書き成功\n新規シート：'+name+'\n既存データへの変更：なし\nテスト用シートは後から削除できます。');
+     }catch(e){throw new Error('新規シート '+name+' を作成しましたが、書き込み確認に失敗：'+e.message);}
+    }
+   }catch(e){status('接続テスト失敗\n'+e.message+'\n正しいGoogleアカウント・テストユーザー・JavaScript生成元・Sheets APIの設定を確認してください。');}finally{finish();}
+  },error_callback:e=>{status('認証画面エラー：'+(e.type||'不明'));finish();}});
+  client.requestAccessToken({prompt:'select_account'});
+ }catch(e){status('認証開始失敗：'+e.message);finish();}
+}
+$('read').onclick=()=>run('read');$('write').onclick=()=>run('write');
+</script>
+<script src="https://accounts.google.com/gsi/client" async defer onload="ready()" onerror="failed()"></script>
+</body></html>
