@@ -1,8 +1,9 @@
-// 家計簿アプリ Service Worker（F2正式版移行時に差し替え）
-// 方針: HTML（ナビゲーション）はネットワーク優先で常に最新を取得し、失敗時のみキャッシュを使う。
-//       静的ファイル（manifest・アイコン）はキャッシュ優先。
+// 家計簿アプリ Service Worker（v3: APIリクエストをキャッシュしないよう修正）
+// 方針: 別オリジン（Google Sheets API等）へのリクエストには一切介入しない（素通し）。
+//       同一オリジンのHTML（ナビゲーション）はネットワーク優先で常に最新を取得し、失敗時のみキャッシュを使う。
+//       同一オリジンの静的ファイル（manifest・アイコン）はキャッシュ優先。
 //       版を上げるときは CACHE_NAME を変更すること。古いキャッシュは activate で破棄する。
-const CACHE_NAME = 'kb-cache-v2';
+const CACHE_NAME = 'kb-cache-v3';
 const urlsToCache = ['./', './index.html', './manifest.json', './icon-192.png'];
 
 self.addEventListener('install', (event) => {
@@ -24,6 +25,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
+  // 別オリジン（Sheets API・Google認証など）は素通し：キャッシュも横取りもしない
+  if (new URL(req.url).origin !== self.location.origin) return;
   const isPage = req.mode === 'navigate' || (req.headers.get('accept') || '').includes('text/html');
   if (isPage) {
     // ネットワーク優先: 最新HTMLを取得し、成功したらキャッシュも更新する
@@ -38,7 +41,7 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
-  // 静的ファイルはキャッシュ優先
+  // 同一オリジンの静的ファイルはキャッシュ優先
   event.respondWith(
     caches.match(req).then((cached) => cached || fetch(req).then((res) => {
       const copy = res.clone();
